@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA TV
- * Built: 2026-12-21T19:29:38.296Z
+ * Built: 2026-12-21T20:02:38.277Z
  * Profile: smartita-tv | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -7396,6 +7396,8 @@ function createSmartItaGetStreams(providers, config) {
   var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1000;
   var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
   var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 15000;
+  var hasSetTimeout = typeof setTimeout === "function";
+  var hasClearTimeout = typeof clearTimeout === "function";
 
   var providerList = Array.isArray(providers) ? providers : [];
   var wave1Providers = [];
@@ -7719,10 +7721,12 @@ function createSmartItaGetStreams(providers, config) {
       }
 
       function clearAllTimers() {
-        for (var i = 0; i < allTimers.length; i++) {
-          try {
-            clearTimeout(allTimers[i]);
-          } catch (_e) {}
+        if (hasClearTimeout) {
+          for (var i = 0; i < allTimers.length; i++) {
+            try {
+              clearTimeout(allTimers[i]);
+            } catch (_e) {}
+          }
         }
         allTimers = [];
         graceTimer = null;
@@ -7737,6 +7741,10 @@ function createSmartItaGetStreams(providers, config) {
 
       function scheduleGraceWindow() {
         if (settled || graceTimer !== null) return;
+        if (!hasSetTimeout) {
+          finalize();
+          return;
+        }
         graceTimer = trackTimer(setTimeout(function () {
           finalize();
         }, graceWindowMs));
@@ -7753,9 +7761,11 @@ function createSmartItaGetStreams(providers, config) {
         }
       }
 
-      trackTimer(setTimeout(function () {
-        finalize();
-      }, deadlineMs));
+      if (hasSetTimeout) {
+        trackTimer(setTimeout(function () {
+          finalize();
+        }, deadlineMs));
+      }
 
       function runOne(entry) {
         var done = false;
@@ -7764,12 +7774,12 @@ function createSmartItaGetStreams(providers, config) {
         function onDone(rawStreams) {
           if (done) return;
           done = true;
-          if (perTimer !== null) {
+          if (perTimer !== null && hasClearTimeout) {
             try {
               clearTimeout(perTimer);
             } catch (_e) {}
-            perTimer = null;
           }
+          perTimer = null;
           finishedById[entry.id] = true;
           completedCount += 1;
 
@@ -7794,9 +7804,11 @@ function createSmartItaGetStreams(providers, config) {
         }
 
         var timeoutMs = typeof entry.timeoutMs === "number" ? entry.timeoutMs : 5000;
-        perTimer = trackTimer(setTimeout(function () {
-          onDone([]);
-        }, timeoutMs));
+        if (hasSetTimeout) {
+          perTimer = trackTimer(setTimeout(function () {
+            onDone([]);
+          }, timeoutMs));
+        }
 
         try {
           var maybePromise = entry.getStreams(tmdbId, mediaType, season, episode);

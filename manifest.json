@@ -1,14 +1,19 @@
 {
   "name": "SmartITA",
-  "version": "1.2.3",
-  "description": "Orchestratore HTTP italiano 1-click per Nuvio (2-Wave Zero-Orphan + timer cappati 4 s + SC HTTPS sopra VixSrc + normalizzazione data:// HLS per MPV Desktop).",
+  "version": "1.2.4",
+  "description": "Orchestratore HTTP italiano 1-click per Nuvio (2-Wave Zero-Orphan + compatibile NuvioTV Fire OS senza setTimeout + SC HTTPS sopra VixSrc + normalizzazione data:// HLS per MPV Desktop).",
   "author": "SmartITA Community",
   "scrapers": [
     {
       "id": "smartita-desktop",
       "name": "🎬 SmartITA Desktop",
       "description": "2-Wave Zero-Orphan + timer cappati 4 s per Windows/macOS/Android/iOS: RaiPlay/MovyITA 1080p (|offset| < 200 ms) -> SC/VixSrc 720p; CB01/PaCC solo su miss.",
-      "version": "1.2.3",
+      "version": "1.2.4",
+      "disabledPlatforms": [
+        "tv",
+        "android-tv",
+        "androidtv"
+      ],
       "author": "SmartITA Community",
       "resources": [
         "stream"
@@ -38,7 +43,7 @@
       "id": "smartita-tv",
       "name": "📺 SmartITA TV",
       "description": "2-Wave Zero-Orphan + timer cappati 4 s per NuvioTV/Fire Stick: RaiPlay/MovyITA 1080p (|offset| <= 15 s) -> SC/VixSrc 720p; CB01/PaCC solo su miss.",
-      "version": "1.2.3",
+      "version": "1.2.4",
       "disabledPlatforms": [
         "desktop"
       ],

@@ -35,7 +35,7 @@ const FORBIDDEN_SUBSTRINGS = [
   "\uD83E\uDDEA",
 ];
 
-function createQuickJsLikeSandbox(bundlePath) {
+function createQuickJsLikeSandbox(bundlePath, opts = {}) {
   const code = fs.readFileSync(bundlePath, "utf8");
   const mod = { exports: {} };
 
@@ -63,12 +63,14 @@ function createQuickJsLikeSandbox(bundlePath) {
     URLSearchParams,
     TextEncoder,
     TextDecoder,
-    setTimeout,
-    clearTimeout,
     atob: globalThis.atob.bind(globalThis),
     btoa: globalThis.btoa.bind(globalThis),
     Promise,
   };
+  if (!opts.noTimers) {
+    sandbox.setTimeout = setTimeout;
+    sandbox.clearTimeout = clearTimeout;
+  }
   sandbox.globalThis = sandbox;
   sandbox.global = sandbox;
 
@@ -224,6 +226,26 @@ async function main() {
 
   console.log("-".repeat(115));
   console.log(`Hits: Desktop ${deskHits}/${TEST_TITLES.length} | TV ${tvHits}/${TEST_TITLES.length} | Offset diff observed: ${offsetCheckObserved}`);
+
+  // Dedicated NuvioTV (Android / Fire OS) QuickJS simulation: NO setTimeout / clearTimeout globals
+  const tvNoTimerFn = createQuickJsLikeSandbox(TV_BUNDLE, { noTimers: true });
+  const NO_TIMER_TITLES = [
+    { name: "Sinners (2025)", id: "tt31193180", type: "movie" },
+    { name: "Dune - Parte uno (2021)", id: "tt1160419", type: "movie" },
+    { name: "Avengers: Infinity War", id: "tt4154756", type: "movie" },
+  ];
+  let noTimerHits = 0;
+  console.log("\n=== NuvioTV-NoTimers Sandbox Check (Fire OS QuickJS) ===");
+  for (const t of NO_TIMER_TITLES) {
+    const r = await runProfile("NuvioTV-NoTimers", tvNoTimerFn, t);
+    if (r.error) errors.push(`[NuvioTV-NoTimers] ${t.name}: error ${r.error}`);
+    if (r.count > 0) noTimerHits++;
+    else errors.push(`[NuvioTV-NoTimers] ${t.name}: returned 0 streams`);
+    errors.push(...checkStreamSafety("TV", t.name, r.streams));
+    const top = r.streams[0];
+    console.log(`${t.name.padEnd(28)} | ${top ? `${top.name.replace("SmartITA TV · ", "")} [${r.count}] (${r.ms}ms)` : `MISS (${r.ms}ms)`}`);
+  }
+  console.log(`NuvioTV-NoTimers hits: ${noTimerHits}/${NO_TIMER_TITLES.length}`);
 
   if (deskHits < 7) {
     errors.push(`Desktop hits too low: ${deskHits}/${TEST_TITLES.length} (min 7)`);
