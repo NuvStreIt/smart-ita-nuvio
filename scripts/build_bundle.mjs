@@ -42,14 +42,14 @@ const PROVIDERS = [
   {
     id: "pacc",
     label: "PaCC",
-    timeoutMs: 9000,
+    timeoutMs: 8500,
     localRel: "prisynx/providers/pa.cc.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/pa.cc.js",
   },
   {
     id: "cb01",
     label: "CB01",
-    timeoutMs: 12000,
+    timeoutMs: 9500,
     localRel: "prisynx/providers/plugin_cb01.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/plugin_cb01.js",
   },
@@ -290,9 +290,10 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   allowAudioDelayOffset: __SMART_ALLOW_AUDIO_DELAY_OFFSET,
   profileLabel: __SMART_PROFILE_LABEL,
   maxResults: 5,
-  globalDeadlineMs: 12500,
+  globalDeadlineMs: 10500,
   graceWindowMs: 1200,
-  maxDesktopOffsetMs: 200
+  maxDesktopOffsetMs: 200,
+  maxTvOffsetMs: 15000
 });
 
 if (typeof module !== "undefined" && module.exports) {

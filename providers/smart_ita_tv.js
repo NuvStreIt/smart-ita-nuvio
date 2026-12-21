@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA TV
- * Built: 2026-12-21T17:29:37.475Z
+ * Built: 2026-12-21T17:45:44.058Z
  * Profile: smartita-tv | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -7361,8 +7361,8 @@ module.exports = { getStreams };
 var __smartProviders = [
   { id: "raiplay", label: "RaiPlay", timeoutMs: 5000, getStreams: __smartProv_raiplay },
   { id: "movyita", label: "MovyITA", timeoutMs: 7000, getStreams: __smartProv_movyita },
-  { id: "pacc", label: "PaCC", timeoutMs: 9000, getStreams: __smartProv_pacc },
-  { id: "cb01", label: "CB01", timeoutMs: 12000, getStreams: __smartProv_cb01 },
+  { id: "pacc", label: "PaCC", timeoutMs: 8500, getStreams: __smartProv_pacc },
+  { id: "cb01", label: "CB01", timeoutMs: 9500, getStreams: __smartProv_cb01 },
   { id: "vixsrc", label: "VixSrc", timeoutMs: 6000, getStreams: __smartProv_vixsrc },
   { id: "sc", label: "StreamingCommunity", timeoutMs: 6000, getStreams: __smartProv_sc }
 ];
@@ -7375,9 +7375,10 @@ function createSmartItaGetStreams(providers, config) {
   var allowOffset = Boolean(cfg.allowAudioDelayOffset);
   var profileLabel = cfg.profileLabel || (allowOffset ? "SmartITA TV" : "SmartITA Desktop");
   var maxResults = typeof cfg.maxResults === "number" ? cfg.maxResults : 5;
-  var globalDeadlineMs = typeof cfg.globalDeadlineMs === "number" ? cfg.globalDeadlineMs : 12500;
+  var globalDeadlineMs = typeof cfg.globalDeadlineMs === "number" ? cfg.globalDeadlineMs : 10500;
   var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1200;
   var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
+  var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 15000;
 
   var providerList = Array.isArray(providers) ? providers : [];
 
@@ -7515,6 +7516,8 @@ function createSmartItaGetStreams(providers, config) {
       if (!allowOffset) {
         if (!offsetInfo.known) return null;
         if (offsetInfo.absMs >= maxDesktopOffsetMs) return null;
+      } else {
+        if (offsetInfo.known && offsetInfo.absMs > maxTvOffsetMs) return null;
       }
     }
 
@@ -7535,7 +7538,7 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
-    } else if (providerId === "pacc") {
+    } else if (providerId === "cb01") {
       if (res === 1080) {
         tier = 30;
         resolvedLabel = "1080p";
@@ -7562,7 +7565,7 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
-    } else if (providerId === "cb01") {
+    } else if (providerId === "pacc") {
       if (res === 1080) {
         tier = 40;
         resolvedLabel = "1080p";
@@ -7784,9 +7787,10 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   allowAudioDelayOffset: __SMART_ALLOW_AUDIO_DELAY_OFFSET,
   profileLabel: __SMART_PROFILE_LABEL,
   maxResults: 5,
-  globalDeadlineMs: 12500,
+  globalDeadlineMs: 10500,
   graceWindowMs: 1200,
-  maxDesktopOffsetMs: 200
+  maxDesktopOffsetMs: 200,
+  maxTvOffsetMs: 15000
 });
 
 if (typeof module !== "undefined" && module.exports) {

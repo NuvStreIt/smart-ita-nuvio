@@ -6,9 +6,10 @@ function createSmartItaGetStreams(providers, config) {
   var allowOffset = Boolean(cfg.allowAudioDelayOffset);
   var profileLabel = cfg.profileLabel || (allowOffset ? "SmartITA TV" : "SmartITA Desktop");
   var maxResults = typeof cfg.maxResults === "number" ? cfg.maxResults : 5;
-  var globalDeadlineMs = typeof cfg.globalDeadlineMs === "number" ? cfg.globalDeadlineMs : 12500;
+  var globalDeadlineMs = typeof cfg.globalDeadlineMs === "number" ? cfg.globalDeadlineMs : 10500;
   var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1200;
   var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
+  var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 15000;
 
   var providerList = Array.isArray(providers) ? providers : [];
 
@@ -146,6 +147,8 @@ function createSmartItaGetStreams(providers, config) {
       if (!allowOffset) {
         if (!offsetInfo.known) return null;
         if (offsetInfo.absMs >= maxDesktopOffsetMs) return null;
+      } else {
+        if (offsetInfo.known && offsetInfo.absMs > maxTvOffsetMs) return null;
       }
     }
 
@@ -166,7 +169,7 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
-    } else if (providerId === "pacc") {
+    } else if (providerId === "cb01") {
       if (res === 1080) {
         tier = 30;
         resolvedLabel = "1080p";
@@ -193,7 +196,7 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
-    } else if (providerId === "cb01") {
+    } else if (providerId === "pacc") {
       if (res === 1080) {
         tier = 40;
         resolvedLabel = "1080p";

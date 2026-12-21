@@ -121,6 +121,16 @@ function checkStreamSafety(profile, titleName, streams) {
         errs.push(`[Desktop] ${titleName}: MovyITA offset ${effectiveMs}ms >= 200ms allowed unexpectedly!`);
       }
     }
+    if (profile === "TV" && /movyita/i.test(s.name || "")) {
+      const hintMs = s.behaviorHints && typeof s.behaviorHints.audioDelayMs === "number"
+        ? Math.abs(s.behaviorHints.audioDelayMs)
+        : null;
+      const textMs = parseOffsetMsFromText(s.title || "");
+      const effectiveMs = hintMs !== null ? hintMs : textMs;
+      if (effectiveMs !== null && effectiveMs > 15000) {
+        errs.push(`[TV] ${titleName}: MovyITA offset ${effectiveMs}ms > 15000ms cap allowed unexpectedly!`);
+      }
+    }
   }
   return errs;
 }
