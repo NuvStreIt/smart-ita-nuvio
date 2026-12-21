@@ -15,7 +15,7 @@ const PLUGIN_ROOT = path.resolve(__dirname, "..");
 
 const DESKTOP_BUNDLE = path.join(PLUGIN_ROOT, "providers", "smart_ita_desktop.js");
 const TV_BUNDLE = path.join(PLUGIN_ROOT, "providers", "smart_ita_tv.js");
-const GAB_BUNDLE = path.join(PLUGIN_ROOT, "providers", "smart_gab_1080p.js");
+const GAB_BUNDLE = path.join(PLUGIN_ROOT, "gab", "providers", "smart_gab_1080p.js");
 
 const TEST_TITLES = [
   { name: "Sinners (2025)", id: "tt31193180", type: "movie", season: undefined, episode: undefined, expectEarlyExit: true },

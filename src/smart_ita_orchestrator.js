@@ -28,11 +28,16 @@ function createSmartItaGetStreams(providers, config) {
     }
   }
 
-  var HARD_REJECT_PATTERNS = [
+  var GLOBAL_HARD_REJECT_PATTERNS = [
     /sun2\.warmsquare\.top/i,
     /\b4k\b/i,
     /\b2160p\b/i,
     /\buhd\b/i,
+    /altadefinizione/i,
+    /dualsync/i
+  ];
+
+  var ITA_SYNC_REJECT_PATTERNS = [
     /solo\s+audio\s+originale/i,
     /audio\s+non\s+in\s+sync/i,
     /non\s+in\s+sync/i,
@@ -40,9 +45,7 @@ function createSmartItaGetStreams(providers, config) {
     /versioni\s+diverse/i,
     /velocit[aà]\s+divers/i,
     /diversa\s+velocit/i,
-    /velocit[aà]\s+non/i,
-    /altadefinizione/i,
-    /dualsync/i
+    /velocit[aà]\s+non/i
   ];
 
   function toSearchText(stream) {
@@ -209,10 +212,16 @@ function createSmartItaGetStreams(providers, config) {
 
     var text = toSearchText(stream);
 
-    if (text.indexOf("\u26d4") !== -1) return null;
+    if (!preferOriginalAudio && text.indexOf("\u26d4") !== -1) return null;
 
-    for (var i = 0; i < HARD_REJECT_PATTERNS.length; i++) {
-      if (HARD_REJECT_PATTERNS[i].test(text)) return null;
+    for (var i = 0; i < GLOBAL_HARD_REJECT_PATTERNS.length; i++) {
+      if (GLOBAL_HARD_REJECT_PATTERNS[i].test(text)) return null;
+    }
+
+    if (!preferOriginalAudio) {
+      for (var r = 0; r < ITA_SYNC_REJECT_PATTERNS.length; r++) {
+        if (ITA_SYNC_REJECT_PATTERNS[r].test(text)) return null;
+      }
     }
 
     if (providerId === "raiplay") {

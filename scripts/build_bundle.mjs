@@ -389,6 +389,7 @@ async function main() {
   const targets = [
     {
       filename: "smart_ita_desktop.js",
+      outRel: "providers/smart_ita_desktop.js",
       scraperId: "smartita-desktop",
       profileLabel: "SmartITA Desktop",
       allowAudioDelayOffset: false,
@@ -397,6 +398,7 @@ async function main() {
     },
     {
       filename: "smart_ita_tv.js",
+      outRel: "providers/smart_ita_tv.js",
       scraperId: "smartita-tv",
       profileLabel: "SmartITA TV",
       allowAudioDelayOffset: true,
@@ -405,6 +407,7 @@ async function main() {
     },
     {
       filename: "smart_gab_1080p.js",
+      outRel: "gab/providers/smart_gab_1080p.js",
       scraperId: "smartgab-1080p",
       profileLabel: "SmartGab 1080p",
       allowAudioDelayOffset: true,
@@ -418,10 +421,10 @@ async function main() {
 
   for (const t of targets) {
     const bundle = generateBundle(t.providers, orchestratorCode, t);
-    const outPath = path.join(OUT_DIR, t.filename);
+    const outPath = path.join(PLUGIN_ROOT, t.outRel);
     writeAtomicVerified(outPath, bundle);
     const kb = (Buffer.byteLength(bundle, "utf8") / 1024).toFixed(1);
-    process.stdout.write(`[built] ${t.filename} (${kb} KB)\n`);
+    process.stdout.write(`[built] ${t.outRel} (${kb} KB)\n`);
   }
 
   process.stdout.write("[SmartITA build] DONE\n");
