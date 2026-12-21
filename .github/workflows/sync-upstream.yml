@@ -1,0 +1,40 @@
+name: Sync Upstream Providers
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Rebuild bundles from upstream
+        run: node scripts/build_bundle.mjs --remote
+
+      - name: Run QuickJS-like smoke tests
+        run: node scripts/smoke_test.mjs
+
+      - name: Commit updated bundles if changed
+        run: |
+          if git diff --quiet providers/smart_ita_desktop.js providers/smart_ita_tv.js; then
+            echo "No bundle changes detected."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add providers/smart_ita_desktop.js providers/smart_ita_tv.js
+          git commit -m "chore: sync upstream SmartITA bundles"
+          git push

@@ -1,0 +1,410 @@
+/* SmartITA Orchestrator — ES2018 puro (compatibile QuickJS, Hermes, JSC, Node.js) */
+/* Zero dynamic code execution, zero dipendenze esterne. */
+
+function createSmartItaGetStreams(providers, config) {
+  var cfg = config || {};
+  var allowOffset = Boolean(cfg.allowAudioDelayOffset);
+  var profileLabel = cfg.profileLabel || (allowOffset ? "SmartITA TV" : "SmartITA Desktop");
+  var maxResults = typeof cfg.maxResults === "number" ? cfg.maxResults : 5;
+  var globalDeadlineMs = typeof cfg.globalDeadlineMs === "number" ? cfg.globalDeadlineMs : 12500;
+  var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1200;
+  var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
+
+  var providerList = Array.isArray(providers) ? providers : [];
+
+  var HARD_REJECT_PATTERNS = [
+    /sun2\.warmsquare\.top/i,
+    /\b4k\b/i,
+    /\b2160p\b/i,
+    /\buhd\b/i,
+    /solo\s+audio\s+originale/i,
+    /audio\s+non\s+in\s+sync/i,
+    /non\s+in\s+sync/i,
+    /fuori\s+sync/i,
+    /versioni\s+diverse/i,
+    /velocit[aà]\s+divers/i,
+    /diversa\s+velocit/i,
+    /velocit[aà]\s+non/i,
+    /altadefinizione/i,
+    /dualsync/i
+  ];
+
+  function toSearchText(stream) {
+    var parts = [];
+    if (stream.name) parts.push(String(stream.name));
+    if (stream.title) parts.push(String(stream.title));
+    if (stream.description) parts.push(String(stream.description));
+    if (stream.quality) parts.push(String(stream.quality));
+    if (stream.url) parts.push(String(stream.url));
+    return parts.join(" \n ");
+  }
+
+  function isValidStreamUrl(url) {
+    if (typeof url !== "string") return false;
+    var u = url.trim();
+    if (!u) return false;
+    return /^https?:\/\//i.test(u) || /^data:/i.test(u);
+  }
+
+  function parseResolution(text) {
+    if (/\b(2160p|4k|uhd)\b/i.test(text)) return 2160;
+    if (/\b1080p?\b/i.test(text) || /full\s*hd|\bfhd\b/i.test(text)) return 1080;
+    if (/\b720p?\b/i.test(text)) return 720;
+    if (/\b480p?\b/i.test(text)) return 480;
+    if (/\b360p?\b/i.test(text)) return 360;
+    return 0;
+  }
+
+  function parseOffsetInfo(stream, text) {
+    var hints = stream && stream.behaviorHints;
+    if (hints && typeof hints.audioDelayMs === "number" && isFinite(hints.audioDelayMs)) {
+      return {
+        known: true,
+        absMs: Math.abs(hints.audioDelayMs),
+        rawMs: hints.audioDelayMs,
+        source: "behaviorHints"
+      };
+    }
+
+    var m = text.match(/([+-])\s*(\d+)\s*[,.]\s*(\d{1,3})\s*s\b/i);
+    if (m) {
+      var sign = m[1] === "-" ? -1 : 1;
+      var sec = parseInt(m[2], 10);
+      var fracStr = m[3];
+      while (fracStr.length < 3) fracStr += "0";
+      var ms = sec * 1000 + parseInt(fracStr.slice(0, 3), 10);
+      return {
+        known: true,
+        absMs: Math.abs(ms),
+        rawMs: sign * ms,
+        source: "text"
+      };
+    }
+
+    var msMatch = text.match(/([+-])\s*(\d+)\s*ms\b/i);
+    if (msMatch) {
+      var signMs = msMatch[1] === "-" ? -1 : 1;
+      var valMs = parseInt(msMatch[2], 10);
+      return {
+        known: true,
+        absMs: Math.abs(valMs),
+        rawMs: signMs * valMs,
+        source: "textMs"
+      };
+    }
+
+    if (/\bin\s+sync\b/i.test(text) || /audio\s+in\s+sync/i.test(text)) {
+      return {
+        known: true,
+        absMs: 0,
+        rawMs: 0,
+        source: "inSync"
+      };
+    }
+
+    return {
+      known: false,
+      absMs: 0,
+      rawMs: 0,
+      source: "unknown"
+    };
+  }
+
+  function formatOffsetTag(offsetInfo) {
+    if (!offsetInfo || !offsetInfo.known) return "";
+    if (offsetInfo.absMs === 0) return "in sync";
+    var sign = offsetInfo.rawMs < 0 ? "-" : "+";
+    var abs = Math.abs(offsetInfo.rawMs);
+    var s = (abs / 1000).toFixed(3).replace(".", ",");
+    return sign + s + " s";
+  }
+
+  function evaluateStream(providerId, providerLabel, sourceOrder, stream) {
+    if (!stream || typeof stream !== "object") return null;
+    if (!isValidStreamUrl(stream.url)) return null;
+
+    var text = toSearchText(stream);
+
+    if (text.indexOf("\u26d4") !== -1) return null;
+
+    for (var i = 0; i < HARD_REJECT_PATTERNS.length; i++) {
+      if (HARD_REJECT_PATTERNS[i].test(text)) return null;
+    }
+
+    if (providerId === "raiplay") {
+      if (/test\s+nuvio/i.test(text) || text.indexOf("\uD83E\uDDEA") !== -1) {
+        return null;
+      }
+    }
+
+    var res = parseResolution(text);
+    if (res >= 2160) return null;
+
+    var offsetInfo = parseOffsetInfo(stream, text);
+
+    if (providerId === "movyita") {
+      if (!allowOffset) {
+        if (!offsetInfo.known) return null;
+        if (offsetInfo.absMs >= maxDesktopOffsetMs) return null;
+      }
+    }
+
+    var tier = 999;
+    var resolvedLabel = res > 0 ? res + "p" : "HD";
+
+    if (providerId === "raiplay") {
+      if (res === 1080) {
+        tier = 10;
+        resolvedLabel = "1080p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "movyita") {
+      if (res === 1080) {
+        tier = 20;
+        resolvedLabel = "1080p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "pacc") {
+      if (res === 1080) {
+        tier = 30;
+        resolvedLabel = "1080p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "vixsrc") {
+      if (res === 1080) {
+        tier = 35;
+        resolvedLabel = "1080p";
+      } else if (res === 720) {
+        tier = 50;
+        resolvedLabel = "720p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "sc") {
+      if (res === 1080) {
+        tier = 36;
+        resolvedLabel = "1080p";
+      } else if (res === 720) {
+        tier = 60;
+        resolvedLabel = "720p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "cb01") {
+      if (res === 1080) {
+        tier = 40;
+        resolvedLabel = "1080p";
+      } else {
+        return null;
+      }
+    } else {
+      return null;
+    }
+
+    var cloned = {};
+    var keys = Object.keys(stream);
+    for (var k = 0; k < keys.length; k++) {
+      var key = keys[k];
+      cloned[key] = stream[key];
+    }
+
+    var origName = stream.name ? String(stream.name).trim() : providerLabel;
+    var origTitle = stream.title ? String(stream.title).trim() : (stream.description ? String(stream.description).trim() : "");
+    var offsetTag = (providerId === "movyita") ? formatOffsetTag(offsetInfo) : "";
+
+    cloned.name = profileLabel + " \u00b7 " + resolvedLabel + " \u00b7 " + providerLabel;
+    var headerLine = providerLabel + " " + resolvedLabel;
+    if (offsetTag) {
+      headerLine += " (" + offsetTag + ")";
+    }
+    cloned.title = origTitle ? (headerLine + "\n" + origTitle) : (headerLine + (origName && origName !== providerLabel ? "\n" + origName : ""));
+
+    if (stream.behaviorHints && typeof stream.behaviorHints === "object") {
+      var hintsCopy = {};
+      var hKeys = Object.keys(stream.behaviorHints);
+      for (var h = 0; h < hKeys.length; h++) {
+        hintsCopy[hKeys[h]] = stream.behaviorHints[hKeys[h]];
+      }
+      cloned.behaviorHints = hintsCopy;
+    }
+    if (Array.isArray(stream.subtitles)) {
+      cloned.subtitles = stream.subtitles.slice();
+    }
+    if (stream.headers && typeof stream.headers === "object") {
+      var hdrCopy = {};
+      var hdrKeys = Object.keys(stream.headers);
+      for (var j = 0; j < hdrKeys.length; j++) {
+        hdrCopy[hdrKeys[j]] = stream.headers[hdrKeys[j]];
+      }
+      cloned.headers = hdrCopy;
+    }
+
+    return {
+      tier: tier,
+      absOffsetMs: offsetInfo.known ? offsetInfo.absMs : 999999,
+      sourceOrder: sourceOrder,
+      providerId: providerId,
+      stream: cloned
+    };
+  }
+
+  function rankAndDedupe(candidates) {
+    var sorted = candidates.slice().sort(function (a, b) {
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      if (a.absOffsetMs !== b.absOffsetMs) return a.absOffsetMs - b.absOffsetMs;
+      return a.sourceOrder - b.sourceOrder;
+    });
+
+    var seenUrls = Object.create(null);
+    var out = [];
+    for (var i = 0; i < sorted.length; i++) {
+      var item = sorted[i];
+      var urlKey = String(item.stream.url || "").trim();
+      if (!urlKey || seenUrls[urlKey]) continue;
+      seenUrls[urlKey] = true;
+      out.push(item.stream);
+      if (out.length >= maxResults) break;
+    }
+    return out;
+  }
+
+  function normalizeResultArray(raw) {
+    if (Array.isArray(raw)) return raw;
+    if (raw && Array.isArray(raw.streams)) return raw.streams;
+    return [];
+  }
+
+  return function smartGetStreams(tmdbId, mediaType, season, episode) {
+    return new Promise(function (resolve) {
+      if (providerList.length === 0) {
+        resolve([]);
+        return;
+      }
+
+      var settled = false;
+      var completedCount = 0;
+      var finishedById = Object.create(null);
+      var candidates = [];
+      var bestTier = 999;
+      var sourceSeq = 0;
+
+      var allTimers = [];
+      var graceTimer = null;
+      var deadlineTimer = null;
+
+      function trackTimer(t) {
+        allTimers.push(t);
+        return t;
+      }
+
+      function clearAllTimers() {
+        for (var i = 0; i < allTimers.length; i++) {
+          try {
+            clearTimeout(allTimers[i]);
+          } catch (_e) {}
+        }
+        allTimers = [];
+        graceTimer = null;
+        deadlineTimer = null;
+      }
+
+      function finalize() {
+        if (settled) return;
+        settled = true;
+        clearAllTimers();
+        resolve(rankAndDedupe(candidates));
+      }
+
+      function scheduleGraceWindow() {
+        if (settled || graceTimer !== null) return;
+        graceTimer = trackTimer(setTimeout(function () {
+          finalize();
+        }, graceWindowMs));
+      }
+
+      function maybeEarlyExit() {
+        if (settled) return;
+        if (completedCount >= providerList.length) {
+          finalize();
+          return;
+        }
+        if (bestTier <= 20) {
+          scheduleGraceWindow();
+          return;
+        }
+        var raiDone = Boolean(finishedById.raiplay);
+        var movyDone = Boolean(finishedById.movyita);
+        if (raiDone && movyDone && bestTier <= 36) {
+          scheduleGraceWindow();
+        }
+      }
+
+      deadlineTimer = trackTimer(setTimeout(function () {
+        finalize();
+      }, globalDeadlineMs));
+
+      function runOne(entry) {
+        var done = false;
+        var perTimer = null;
+
+        function onDone(rawStreams) {
+          if (done) return;
+          done = true;
+          if (perTimer !== null) {
+            try {
+              clearTimeout(perTimer);
+            } catch (_e) {}
+            perTimer = null;
+          }
+          finishedById[entry.id] = true;
+          completedCount += 1;
+
+          if (!settled) {
+            var list = normalizeResultArray(rawStreams);
+            for (var i = 0; i < list.length; i++) {
+              var evaluated = evaluateStream(entry.id, entry.label, sourceSeq++, list[i]);
+              if (evaluated) {
+                candidates.push(evaluated);
+                if (evaluated.tier < bestTier) {
+                  bestTier = evaluated.tier;
+                }
+              }
+            }
+            maybeEarlyExit();
+          }
+        }
+
+        if (typeof entry.getStreams !== "function") {
+          onDone([]);
+          return;
+        }
+
+        var timeoutMs = typeof entry.timeoutMs === "number" ? entry.timeoutMs : 8000;
+        perTimer = trackTimer(setTimeout(function () {
+          onDone([]);
+        }, timeoutMs));
+
+        try {
+          var maybePromise = entry.getStreams(tmdbId, mediaType, season, episode);
+          Promise.resolve(maybePromise).then(
+            function (res) { onDone(res); },
+            function () { onDone([]); }
+          );
+        } catch (_err) {
+          onDone([]);
+        }
+      }
+
+      for (var p = 0; p < providerList.length; p++) {
+        runOne(providerList[p]);
+      }
+    });
+  };
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { createSmartItaGetStreams: createSmartItaGetStreams };
+}
