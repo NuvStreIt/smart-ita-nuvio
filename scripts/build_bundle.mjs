@@ -28,42 +28,48 @@ const PROVIDERS = [
   {
     id: "raiplay",
     label: "RaiPlay",
-    timeoutMs: 5000,
+    wave: 1,
+    timeoutMs: 4000,
     localRel: "prisynx/providers/raiplay.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/raiplay.js",
   },
   {
     id: "movyita",
     label: "MovyITA",
-    timeoutMs: 7000,
+    wave: 1,
+    timeoutMs: 5500,
     localRel: "prisynx/providers/movyita.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/movyita.js",
   },
   {
     id: "pacc",
     label: "PaCC",
-    timeoutMs: 8500,
+    wave: 2,
+    timeoutMs: 7000,
     localRel: "prisynx/providers/pa.cc.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/pa.cc.js",
   },
   {
     id: "cb01",
     label: "CB01",
-    timeoutMs: 9500,
+    wave: 2,
+    timeoutMs: 7000,
     localRel: "prisynx/providers/plugin_cb01.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/plugin_cb01.js",
   },
   {
     id: "vixsrc",
     label: "VixSrc",
-    timeoutMs: 6000,
+    wave: 1,
+    timeoutMs: 4500,
     localRel: "prisynx/providers/vixsrc.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/vixsrc.js",
   },
   {
     id: "sc",
     label: "StreamingCommunity",
-    timeoutMs: 6000,
+    wave: 1,
+    timeoutMs: 4500,
     localRel: "easystreams/providers/streamingcommunity.js",
     remoteUrl: "https://easystreams.realbestia.com/nuvio/providers/streamingcommunity.js",
   },
@@ -281,7 +287,7 @@ ${p.code}
 
   const registryBlock = `
 var __smartProviders = [
-${providers.map((p) => `  { id: ${JSON.stringify(p.id)}, label: ${JSON.stringify(p.label)}, timeoutMs: ${p.timeoutMs}, getStreams: __smartProv_${p.id} }`).join(",\n")}
+${providers.map((p) => `  { id: ${JSON.stringify(p.id)}, label: ${JSON.stringify(p.label)}, wave: ${p.wave}, timeoutMs: ${p.timeoutMs}, getStreams: __smartProv_${p.id} }`).join(",\n")}
 ];
 
 ${orchestratorCode}
@@ -290,7 +296,8 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   allowAudioDelayOffset: __SMART_ALLOW_AUDIO_DELAY_OFFSET,
   profileLabel: __SMART_PROFILE_LABEL,
   maxResults: 5,
-  globalDeadlineMs: 10500,
+  wave1DeadlineMs: 5500,
+  wave2DeadlineMs: 7500,
   graceWindowMs: 1200,
   maxDesktopOffsetMs: 200,
   maxTvOffsetMs: 15000

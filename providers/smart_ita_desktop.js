@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA Desktop
- * Built: 2026-12-21T18:19:19.551Z
+ * Built: 2026-12-21T18:43:06.771Z
  * Profile: smartita-desktop | ALLOW_AUDIO_DELAY_OFFSET=false
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -7359,12 +7359,12 @@ module.exports = { getStreams };
 });
 
 var __smartProviders = [
-  { id: "raiplay", label: "RaiPlay", timeoutMs: 5000, getStreams: __smartProv_raiplay },
-  { id: "movyita", label: "MovyITA", timeoutMs: 7000, getStreams: __smartProv_movyita },
-  { id: "pacc", label: "PaCC", timeoutMs: 8500, getStreams: __smartProv_pacc },
-  { id: "cb01", label: "CB01", timeoutMs: 9500, getStreams: __smartProv_cb01 },
-  { id: "vixsrc", label: "VixSrc", timeoutMs: 6000, getStreams: __smartProv_vixsrc },
-  { id: "sc", label: "StreamingCommunity", timeoutMs: 6000, getStreams: __smartProv_sc }
+  { id: "raiplay", label: "RaiPlay", wave: 1, timeoutMs: 4000, getStreams: __smartProv_raiplay },
+  { id: "movyita", label: "MovyITA", wave: 1, timeoutMs: 5500, getStreams: __smartProv_movyita },
+  { id: "pacc", label: "PaCC", wave: 2, timeoutMs: 7000, getStreams: __smartProv_pacc },
+  { id: "cb01", label: "CB01", wave: 2, timeoutMs: 7000, getStreams: __smartProv_cb01 },
+  { id: "vixsrc", label: "VixSrc", wave: 1, timeoutMs: 4500, getStreams: __smartProv_vixsrc },
+  { id: "sc", label: "StreamingCommunity", wave: 1, timeoutMs: 4500, getStreams: __smartProv_sc }
 ];
 
 /* SmartITA Orchestrator — ES2018 puro (compatibile QuickJS, Hermes, JSC, Node.js) */
@@ -7375,12 +7375,22 @@ function createSmartItaGetStreams(providers, config) {
   var allowOffset = Boolean(cfg.allowAudioDelayOffset);
   var profileLabel = cfg.profileLabel || (allowOffset ? "SmartITA TV" : "SmartITA Desktop");
   var maxResults = typeof cfg.maxResults === "number" ? cfg.maxResults : 5;
-  var globalDeadlineMs = typeof cfg.globalDeadlineMs === "number" ? cfg.globalDeadlineMs : 10500;
+  var wave1DeadlineMs = typeof cfg.wave1DeadlineMs === "number" ? cfg.wave1DeadlineMs : 5500;
+  var wave2DeadlineMs = typeof cfg.wave2DeadlineMs === "number" ? cfg.wave2DeadlineMs : 7500;
   var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1200;
   var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
   var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 15000;
 
   var providerList = Array.isArray(providers) ? providers : [];
+  var wave1Providers = [];
+  var wave2Providers = [];
+  for (var pw = 0; pw < providerList.length; pw++) {
+    if (providerList[pw] && providerList[pw].wave === 2) {
+      wave2Providers.push(providerList[pw]);
+    } else {
+      wave1Providers.push(providerList[pw]);
+    }
+  }
 
   var HARD_REJECT_PATTERNS = [
     /sun2\.warmsquare\.top/i,
@@ -7653,9 +7663,9 @@ function createSmartItaGetStreams(providers, config) {
     return [];
   }
 
-  return function smartGetStreams(tmdbId, mediaType, season, episode) {
+  function runWave(entries, deadlineMs, enableTier20Grace, tmdbId, mediaType, season, episode) {
     return new Promise(function (resolve) {
-      if (providerList.length === 0) {
+      if (!entries || entries.length === 0) {
         resolve([]);
         return;
       }
@@ -7669,7 +7679,6 @@ function createSmartItaGetStreams(providers, config) {
 
       var allTimers = [];
       var graceTimer = null;
-      var deadlineTimer = null;
 
       function trackTimer(t) {
         allTimers.push(t);
@@ -7684,14 +7693,13 @@ function createSmartItaGetStreams(providers, config) {
         }
         allTimers = [];
         graceTimer = null;
-        deadlineTimer = null;
       }
 
       function finalize() {
         if (settled) return;
         settled = true;
         clearAllTimers();
-        resolve(rankAndDedupe(candidates));
+        resolve(candidates);
       }
 
       function scheduleGraceWindow() {
@@ -7703,24 +7711,18 @@ function createSmartItaGetStreams(providers, config) {
 
       function maybeEarlyExit() {
         if (settled) return;
-        if (completedCount >= providerList.length) {
+        if (completedCount >= entries.length) {
           finalize();
           return;
         }
-        if (bestTier <= 20) {
-          scheduleGraceWindow();
-          return;
-        }
-        var raiDone = Boolean(finishedById.raiplay);
-        var movyDone = Boolean(finishedById.movyita);
-        if (raiDone && movyDone && bestTier <= 35) {
+        if (enableTier20Grace && bestTier <= 20 && (finishedById.vixsrc || finishedById.sc)) {
           scheduleGraceWindow();
         }
       }
 
-      deadlineTimer = trackTimer(setTimeout(function () {
+      trackTimer(setTimeout(function () {
         finalize();
-      }, globalDeadlineMs));
+      }, deadlineMs));
 
       function runOne(entry) {
         var done = false;
@@ -7758,7 +7760,7 @@ function createSmartItaGetStreams(providers, config) {
           return;
         }
 
-        var timeoutMs = typeof entry.timeoutMs === "number" ? entry.timeoutMs : 8000;
+        var timeoutMs = typeof entry.timeoutMs === "number" ? entry.timeoutMs : 5000;
         perTimer = trackTimer(setTimeout(function () {
           onDone([]);
         }, timeoutMs));
@@ -7774,9 +7776,24 @@ function createSmartItaGetStreams(providers, config) {
         }
       }
 
-      for (var p = 0; p < providerList.length; p++) {
-        runOne(providerList[p]);
+      for (var p = 0; p < entries.length; p++) {
+        runOne(entries[p]);
       }
+    });
+  }
+
+  return function smartGetStreams(tmdbId, mediaType, season, episode) {
+    if (providerList.length === 0) {
+      return Promise.resolve([]);
+    }
+    return runWave(wave1Providers, wave1DeadlineMs, true, tmdbId, mediaType, season, episode).then(function (res1) {
+      var ranked1 = rankAndDedupe(res1);
+      if (ranked1.length > 0 || wave2Providers.length === 0) {
+        return ranked1;
+      }
+      return runWave(wave2Providers, wave2DeadlineMs, false, tmdbId, mediaType, season, episode).then(function (res2) {
+        return rankAndDedupe(res2);
+      });
     });
   };
 }
@@ -7787,7 +7804,8 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   allowAudioDelayOffset: __SMART_ALLOW_AUDIO_DELAY_OFFSET,
   profileLabel: __SMART_PROFILE_LABEL,
   maxResults: 5,
-  globalDeadlineMs: 10500,
+  wave1DeadlineMs: 5500,
+  wave2DeadlineMs: 7500,
   graceWindowMs: 1200,
   maxDesktopOffsetMs: 200,
   maxTvOffsetMs: 15000

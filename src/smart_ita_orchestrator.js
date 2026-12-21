@@ -6,12 +6,22 @@ function createSmartItaGetStreams(providers, config) {
   var allowOffset = Boolean(cfg.allowAudioDelayOffset);
   var profileLabel = cfg.profileLabel || (allowOffset ? "SmartITA TV" : "SmartITA Desktop");
   var maxResults = typeof cfg.maxResults === "number" ? cfg.maxResults : 5;
-  var globalDeadlineMs = typeof cfg.globalDeadlineMs === "number" ? cfg.globalDeadlineMs : 10500;
+  var wave1DeadlineMs = typeof cfg.wave1DeadlineMs === "number" ? cfg.wave1DeadlineMs : 5500;
+  var wave2DeadlineMs = typeof cfg.wave2DeadlineMs === "number" ? cfg.wave2DeadlineMs : 7500;
   var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1200;
   var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
   var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 15000;
 
   var providerList = Array.isArray(providers) ? providers : [];
+  var wave1Providers = [];
+  var wave2Providers = [];
+  for (var pw = 0; pw < providerList.length; pw++) {
+    if (providerList[pw] && providerList[pw].wave === 2) {
+      wave2Providers.push(providerList[pw]);
+    } else {
+      wave1Providers.push(providerList[pw]);
+    }
+  }
 
   var HARD_REJECT_PATTERNS = [
     /sun2\.warmsquare\.top/i,
@@ -284,9 +294,9 @@ function createSmartItaGetStreams(providers, config) {
     return [];
   }
 
-  return function smartGetStreams(tmdbId, mediaType, season, episode) {
+  function runWave(entries, deadlineMs, enableTier20Grace, tmdbId, mediaType, season, episode) {
     return new Promise(function (resolve) {
-      if (providerList.length === 0) {
+      if (!entries || entries.length === 0) {
         resolve([]);
         return;
       }
@@ -300,7 +310,6 @@ function createSmartItaGetStreams(providers, config) {
 
       var allTimers = [];
       var graceTimer = null;
-      var deadlineTimer = null;
 
       function trackTimer(t) {
         allTimers.push(t);
@@ -315,14 +324,13 @@ function createSmartItaGetStreams(providers, config) {
         }
         allTimers = [];
         graceTimer = null;
-        deadlineTimer = null;
       }
 
       function finalize() {
         if (settled) return;
         settled = true;
         clearAllTimers();
-        resolve(rankAndDedupe(candidates));
+        resolve(candidates);
       }
 
       function scheduleGraceWindow() {
@@ -334,24 +342,18 @@ function createSmartItaGetStreams(providers, config) {
 
       function maybeEarlyExit() {
         if (settled) return;
-        if (completedCount >= providerList.length) {
+        if (completedCount >= entries.length) {
           finalize();
           return;
         }
-        if (bestTier <= 20) {
-          scheduleGraceWindow();
-          return;
-        }
-        var raiDone = Boolean(finishedById.raiplay);
-        var movyDone = Boolean(finishedById.movyita);
-        if (raiDone && movyDone && bestTier <= 35) {
+        if (enableTier20Grace && bestTier <= 20 && (finishedById.vixsrc || finishedById.sc)) {
           scheduleGraceWindow();
         }
       }
 
-      deadlineTimer = trackTimer(setTimeout(function () {
+      trackTimer(setTimeout(function () {
         finalize();
-      }, globalDeadlineMs));
+      }, deadlineMs));
 
       function runOne(entry) {
         var done = false;
@@ -389,7 +391,7 @@ function createSmartItaGetStreams(providers, config) {
           return;
         }
 
-        var timeoutMs = typeof entry.timeoutMs === "number" ? entry.timeoutMs : 8000;
+        var timeoutMs = typeof entry.timeoutMs === "number" ? entry.timeoutMs : 5000;
         perTimer = trackTimer(setTimeout(function () {
           onDone([]);
         }, timeoutMs));
@@ -405,9 +407,24 @@ function createSmartItaGetStreams(providers, config) {
         }
       }
 
-      for (var p = 0; p < providerList.length; p++) {
-        runOne(providerList[p]);
+      for (var p = 0; p < entries.length; p++) {
+        runOne(entries[p]);
       }
+    });
+  }
+
+  return function smartGetStreams(tmdbId, mediaType, season, episode) {
+    if (providerList.length === 0) {
+      return Promise.resolve([]);
+    }
+    return runWave(wave1Providers, wave1DeadlineMs, true, tmdbId, mediaType, season, episode).then(function (res1) {
+      var ranked1 = rankAndDedupe(res1);
+      if (ranked1.length > 0 || wave2Providers.length === 0) {
+        return ranked1;
+      }
+      return runWave(wave2Providers, wave2DeadlineMs, false, tmdbId, mediaType, season, episode).then(function (res2) {
+        return rankAndDedupe(res2);
+      });
     });
   };
 }
