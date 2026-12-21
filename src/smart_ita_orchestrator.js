@@ -179,7 +179,7 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
-    } else if (providerId === "vixsrc") {
+    } else if (providerId === "sc") {
       if (res === 1080) {
         tier = 25;
         resolvedLabel = "1080p";
@@ -189,7 +189,7 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
-    } else if (providerId === "sc") {
+    } else if (providerId === "vixsrc") {
       if (res === 1080) {
         tier = 26;
         resolvedLabel = "1080p";

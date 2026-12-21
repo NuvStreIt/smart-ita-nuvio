@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA Desktop
- * Built: 2026-12-21T19:00:29.751Z
+ * Built: 2026-12-21T19:13:52.921Z
  * Profile: smartita-desktop | ALLOW_AUDIO_DELAY_OFFSET=false
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -7564,7 +7564,7 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
-    } else if (providerId === "vixsrc") {
+    } else if (providerId === "sc") {
       if (res === 1080) {
         tier = 25;
         resolvedLabel = "1080p";
@@ -7574,7 +7574,7 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
-    } else if (providerId === "sc") {
+    } else if (providerId === "vixsrc") {
       if (res === 1080) {
         tier = 26;
         resolvedLabel = "1080p";
