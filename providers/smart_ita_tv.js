@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA TV
- * Built: 2026-12-21T19:13:52.952Z
+ * Built: 2026-12-21T19:29:38.296Z
  * Profile: smartita-tv | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -7442,6 +7442,22 @@ function createSmartItaGetStreams(providers, config) {
     return /^https?:\/\//i.test(u) || /^data:/i.test(u);
   }
 
+  function normalizeInlineM3u8Url(url) {
+    if (typeof url !== "string") return url;
+    var trimmed = url.trim();
+    if (/^data:application\/(?:vnd\.apple\.mpegurl|x-mpegurl)[^,]*;base64,/i.test(trimmed)) {
+      var idx = trimmed.indexOf("base64,");
+      if (idx !== -1) {
+        var payload = trimmed.slice(idx + 7);
+        if (!/#\.m3u8$/i.test(payload)) {
+          payload += "#.m3u8";
+        }
+        return "data://application/m3u8/;base64," + payload;
+      }
+    }
+    return trimmed;
+  }
+
   function parseResolution(text) {
     if (/\b(2160p|4k|uhd)\b/i.test(text)) return 2160;
     if (/\b1080p?\b/i.test(text) || /full\s*hd|\bfhd\b/i.test(text)) return 1080;
@@ -7608,6 +7624,7 @@ function createSmartItaGetStreams(providers, config) {
       var key = keys[k];
       cloned[key] = stream[key];
     }
+    cloned.url = normalizeInlineM3u8Url(cloned.url);
 
     var origName = stream.name ? String(stream.name).trim() : providerLabel;
     var origTitle = stream.title ? String(stream.title).trim() : (stream.description ? String(stream.description).trim() : "");

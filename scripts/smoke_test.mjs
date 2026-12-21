@@ -111,6 +111,15 @@ function checkStreamSafety(profile, titleName, streams) {
     if (/\b(4k|2160p|uhd)\b/i.test(`${s.name || ""} ${s.title || ""}`)) {
       errs.push(`[${profile}] ${titleName}: forbidden 4K stream '${s.name}'`);
     }
+    const rawUrl = String(s.url || "").trim();
+    if (rawUrl.toLowerCase().startsWith("data:")) {
+      if (/^data:application\/vnd\.apple\.mpegurl/i.test(rawUrl)) {
+        errs.push(`[${profile}] ${titleName}: unnormalized VixSrc data: URL without '//' in '${s.name}'`);
+      }
+      if (!rawUrl.startsWith("data://application/m3u8/;base64,") || !/#\.m3u8$/i.test(rawUrl)) {
+        errs.push(`[${profile}] ${titleName}: malformed inline HLS data:// URL in '${s.name}'`);
+      }
+    }
     if (profile === "Desktop" && /movyita/i.test(s.name || "")) {
       const hintMs = s.behaviorHints && typeof s.behaviorHints.audioDelayMs === "number"
         ? Math.abs(s.behaviorHints.audioDelayMs)
