@@ -1,6 +1,6 @@
 {
   "name": "SmartITA",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Orchestratore HTTP italiano 1-click per Nuvio: selezione deterministica 1080p pulita (RaiPlay, MovyITA sync-filtrato, PaCC, CB01) con fallback VixSrc/StreamingCommunity 720p ed early-exit rapido.",
   "author": "SmartITA Community",
   "scrapers": [
@@ -8,7 +8,7 @@
       "id": "smartita-desktop",
       "name": "🎬 SmartITA Desktop",
       "description": "Windows, macOS, Android e iOS: accetta MovyITA 1080p solo se in sync o |offset| < 200 ms. Zero DualSync, zero watermark, zero 4K.",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "SmartITA Community",
       "resources": [
         "stream"
@@ -38,7 +38,10 @@
       "id": "smartita-tv",
       "name": "📺 SmartITA TV",
       "description": "NuvioTV / Fire Stick: accetta MovyITA 1080p con offset audio automatico (behaviorHints.audioDelayMs preservato). Zero DualSync, zero watermark, zero 4K.",
-      "version": "1.0.0",
+      "version": "1.1.0",
+      "disabledPlatforms": [
+        "desktop"
+      ],
       "author": "SmartITA Community",
       "resources": [
         "stream"

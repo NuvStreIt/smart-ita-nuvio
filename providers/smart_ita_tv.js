@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA TV
- * Built: 2026-12-21T16:08:28.113Z
+ * Built: 2026-12-21T17:29:37.475Z
  * Profile: smartita-tv | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -7616,6 +7616,8 @@ function createSmartItaGetStreams(providers, config) {
       absOffsetMs: offsetInfo.known ? offsetInfo.absMs : 999999,
       sourceOrder: sourceOrder,
       providerId: providerId,
+      providerLabel: providerLabel,
+      resolvedLabel: resolvedLabel,
       stream: cloned
     };
   }
@@ -7634,6 +7636,8 @@ function createSmartItaGetStreams(providers, config) {
       var urlKey = String(item.stream.url || "").trim();
       if (!urlKey || seenUrls[urlKey]) continue;
       seenUrls[urlKey] = true;
+      var rankNum = out.length + 1;
+      item.stream.name = profileLabel + " \u00b7 #" + rankNum + " \u00b7 " + item.resolvedLabel + " \u00b7 " + item.providerLabel;
       out.push(item.stream);
       if (out.length >= maxResults) break;
     }

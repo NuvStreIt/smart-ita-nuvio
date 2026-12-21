@@ -96,7 +96,12 @@ function parseOffsetMsFromText(text) {
 
 function checkStreamSafety(profile, titleName, streams) {
   const errs = [];
-  for (const s of streams) {
+  for (let i = 0; i < streams.length; i++) {
+    const s = streams[i];
+    const expectedTag = `· #${i + 1} · `;
+    if (!String(s.name || "").includes(expectedTag)) {
+      errs.push(`[${profile}] ${titleName}: expected rank tag '${expectedTag}' in '${s.name}'`);
+    }
     const blob = `${s.name || ""} ${s.title || ""} ${s.description || ""} ${s.url || ""}`.toLowerCase();
     for (const bad of FORBIDDEN_SUBSTRINGS) {
       if (blob.includes(bad.toLowerCase())) {
