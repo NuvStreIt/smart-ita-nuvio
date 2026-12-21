@@ -295,6 +295,19 @@ function generateBundle(providers, orchestratorCode, opts) {
 "use strict";
 var __SMART_ALLOW_AUDIO_DELAY_OFFSET = ${opts.allowAudioDelayOffset ? "true" : "false"};
 var __SMART_PROFILE_LABEL = ${JSON.stringify(opts.profileLabel)};
+if (!__SMART_ALLOW_AUDIO_DELAY_OFFSET && typeof setTimeout !== "function") {
+  var __smartNoopGetStreams = function() { return Promise.resolve([]); };
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { getStreams: __smartNoopGetStreams };
+  }
+  if (typeof globalThis !== "undefined") {
+    globalThis.getStreams = __smartNoopGetStreams;
+  }
+  if (typeof global !== "undefined") {
+    global.getStreams = __smartNoopGetStreams;
+  }
+  return;
+}
 `;
 
   const providerBlocks = providers.map((p) => {

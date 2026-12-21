@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA TV
- * Built: 2026-12-21T20:02:38.277Z
+ * Built: 2026-12-21T20:12:03.486Z
  * Profile: smartita-tv | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -7,6 +7,19 @@
 "use strict";
 var __SMART_ALLOW_AUDIO_DELAY_OFFSET = true;
 var __SMART_PROFILE_LABEL = "SmartITA TV";
+if (!__SMART_ALLOW_AUDIO_DELAY_OFFSET && typeof setTimeout !== "function") {
+  var __smartNoopGetStreams = function() { return Promise.resolve([]); };
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { getStreams: __smartNoopGetStreams };
+  }
+  if (typeof globalThis !== "undefined") {
+    globalThis.getStreams = __smartNoopGetStreams;
+  }
+  if (typeof global !== "undefined") {
+    global.getStreams = __smartNoopGetStreams;
+  }
+  return;
+}
 
 var __smartHostRequire = (typeof require === "function") ? require : null;
 var __smartStubFs = {
@@ -7828,6 +7841,9 @@ function createSmartItaGetStreams(providers, config) {
   }
 
   return function smartGetStreams(tmdbId, mediaType, season, episode) {
+    if (!allowOffset && !hasSetTimeout) {
+      return Promise.resolve([]);
+    }
     if (providerList.length === 0) {
       return Promise.resolve([]);
     }

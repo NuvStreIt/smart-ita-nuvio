@@ -71,6 +71,9 @@ function createQuickJsLikeSandbox(bundlePath, opts = {}) {
     sandbox.setTimeout = setTimeout;
     sandbox.clearTimeout = clearTimeout;
   }
+  if (typeof opts.fetchImpl === "function") {
+    sandbox.fetch = opts.fetchImpl;
+  }
   sandbox.globalThis = sandbox;
   sandbox.global = sandbox;
 
@@ -228,6 +231,22 @@ async function main() {
   console.log(`Hits: Desktop ${deskHits}/${TEST_TITLES.length} | TV ${tvHits}/${TEST_TITLES.length} | Offset diff observed: ${offsetCheckObserved}`);
 
   // Dedicated NuvioTV (Android / Fire OS) QuickJS simulation: NO setTimeout / clearTimeout globals
+  let desktopNoopFetchCalls = 0;
+  const desktopNoTimerFn = createQuickJsLikeSandbox(DESKTOP_BUNDLE, {
+    noTimers: true,
+    fetchImpl: () => {
+      desktopNoopFetchCalls++;
+      return Promise.reject(new Error("fetch must NOT be called by SmartITA Desktop on NuvioTV"));
+    },
+  });
+  const deskNoopRes = await runProfile("Desktop-NoTimers-Noop", desktopNoTimerFn, { name: "Avengers: Infinity War", id: "tt4154756", type: "movie" });
+  if (deskNoopRes.error) errors.push(`[Desktop-NoTimers-Noop] error ${deskNoopRes.error}`);
+  if (deskNoopRes.count !== 0) errors.push(`[Desktop-NoTimers-Noop] expected 0 streams, got ${deskNoopRes.count}`);
+  if (desktopNoopFetchCalls !== 0) errors.push(`[Desktop-NoTimers-Noop] expected 0 fetch calls, got ${desktopNoopFetchCalls}`);
+  if (deskNoopRes.ms >= 50) errors.push(`[Desktop-NoTimers-Noop] expected < 50ms, got ${deskNoopRes.ms}ms`);
+  console.log(`\n=== NuvioTV-NoTimers Sandbox Check (Fire OS QuickJS) ===`);
+  console.log(`SmartITA Desktop no-op       | [${deskNoopRes.count}] fetches=${desktopNoopFetchCalls} (${deskNoopRes.ms}ms)`);
+
   const tvNoTimerFn = createQuickJsLikeSandbox(TV_BUNDLE, { noTimers: true });
   const NO_TIMER_TITLES = [
     { name: "Sinners (2025)", id: "tt31193180", type: "movie" },
@@ -235,7 +254,6 @@ async function main() {
     { name: "Avengers: Infinity War", id: "tt4154756", type: "movie" },
   ];
   let noTimerHits = 0;
-  console.log("\n=== NuvioTV-NoTimers Sandbox Check (Fire OS QuickJS) ===");
   for (const t of NO_TIMER_TITLES) {
     const r = await runProfile("NuvioTV-NoTimers", tvNoTimerFn, t);
     if (r.error) errors.push(`[NuvioTV-NoTimers] ${t.name}: error ${r.error}`);

@@ -443,6 +443,9 @@ function createSmartItaGetStreams(providers, config) {
   }
 
   return function smartGetStreams(tmdbId, mediaType, season, episode) {
+    if (!allowOffset && !hasSetTimeout) {
+      return Promise.resolve([]);
+    }
     if (providerList.length === 0) {
       return Promise.resolve([]);
     }
