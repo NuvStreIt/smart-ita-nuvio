@@ -133,6 +133,28 @@ function createSmartItaGetStreams(providers, config) {
     }
   }
 
+  function extractDirectVideoUrlFromInlineM3u8(dataUri) {
+    var dec = decodeInlineM3u8(dataUri);
+    if (!dec || !dec.text) return dataUri;
+    var lines = dec.text.split(/\r?\n/);
+    var sawStreamInf = false;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) continue;
+      if (line.indexOf("#EXT-X-STREAM-INF:") === 0) {
+        sawStreamInf = true;
+        continue;
+      }
+      if (sawStreamInf && line.charAt(0) !== "#") {
+        var clean = line.replace(/^["']|["']$/g, "");
+        if (/^https?:\/\//i.test(clean)) {
+          return clean;
+        }
+      }
+    }
+    return demoteItaDefaultAudio(dataUri);
+  }
+
   function parseResolution(text) {
     if (/\b(2160p|4k|uhd)\b/i.test(text)) return 2160;
     if (/\b1080p?\b/i.test(text) || /full\s*hd|\bfhd\b/i.test(text)) return 1080;
@@ -317,9 +339,6 @@ function createSmartItaGetStreams(providers, config) {
       cloned[key] = stream[key];
     }
     cloned.url = normalizeInlineM3u8Url(cloned.url);
-    if (preferOriginalAudio && providerId === "movyita") {
-      cloned.url = demoteItaDefaultAudio(cloned.url);
-    }
 
     var origName = stream.name ? String(stream.name).trim() : providerLabel;
     var origTitle = stream.title ? String(stream.title).trim() : (stream.description ? String(stream.description).trim() : "");
@@ -331,6 +350,9 @@ function createSmartItaGetStreams(providers, config) {
         mbpsStr = "~5.2";
       }
     }
+    if (preferOriginalAudio && providerId === "movyita") {
+      cloned.url = extractDirectVideoUrlFromInlineM3u8(cloned.url);
+    }
 
     cloned.name = profileLabel + " \u00b7 " + resolvedLabel + " \u00b7 " + providerLabel;
     var headerLine = providerLabel + " " + resolvedLabel;
@@ -338,7 +360,7 @@ function createSmartItaGetStreams(providers, config) {
       headerLine += " \u00b7 \uD83D\uDCCA " + mbpsStr + " Mbps";
     }
     if (preferOriginalAudio && providerId === "movyita") {
-      headerLine += " \u00b7 Audio Originale (+ ITA)";
+      headerLine += " \u00b7 Audio Originale";
     } else if (offsetTag) {
       headerLine += " (" + offsetTag + ")";
     }
