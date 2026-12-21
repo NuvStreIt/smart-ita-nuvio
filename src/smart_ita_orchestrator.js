@@ -169,36 +169,36 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
-    } else if (providerId === "cb01") {
-      if (res === 1080) {
-        tier = 30;
-        resolvedLabel = "1080p";
-      } else {
-        return null;
-      }
     } else if (providerId === "vixsrc") {
       if (res === 1080) {
-        tier = 35;
+        tier = 25;
         resolvedLabel = "1080p";
       } else if (res === 720) {
-        tier = 50;
+        tier = 30;
         resolvedLabel = "720p";
       } else {
         return null;
       }
     } else if (providerId === "sc") {
       if (res === 1080) {
-        tier = 36;
+        tier = 26;
         resolvedLabel = "1080p";
       } else if (res === 720) {
-        tier = 60;
+        tier = 35;
         resolvedLabel = "720p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "cb01") {
+      if (res === 1080) {
+        tier = 40;
+        resolvedLabel = "1080p";
       } else {
         return null;
       }
     } else if (providerId === "pacc") {
       if (res === 1080) {
-        tier = 40;
+        tier = 50;
         resolvedLabel = "1080p";
       } else {
         return null;
@@ -344,7 +344,7 @@ function createSmartItaGetStreams(providers, config) {
         }
         var raiDone = Boolean(finishedById.raiplay);
         var movyDone = Boolean(finishedById.movyita);
-        if (raiDone && movyDone && bestTier <= 36) {
+        if (raiDone && movyDone && bestTier <= 35) {
           scheduleGraceWindow();
         }
       }
