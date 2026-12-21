@@ -11,6 +11,9 @@ function createSmartItaGetStreams(providers, config) {
   var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1000;
   var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
   var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 15000;
+  var only1080p = Boolean(cfg.only1080p);
+  var preferOriginalAudio = Boolean(cfg.preferOriginalAudio);
+  var showBitrateBadge = Boolean(cfg.showBitrateBadge);
   var hasSetTimeout = typeof setTimeout === "function";
   var hasClearTimeout = typeof clearTimeout === "function";
 
@@ -73,6 +76,58 @@ function createSmartItaGetStreams(providers, config) {
       }
     }
     return trimmed;
+  }
+
+  function decodeInlineM3u8(dataUri) {
+    if (typeof dataUri !== "string" || typeof atob !== "function") return null;
+    if (!/^data:\/\/application\/m3u8\/;base64,/i.test(dataUri)) return null;
+    var idx = dataUri.indexOf("base64,");
+    if (idx === -1) return null;
+    var b64 = dataUri.slice(idx + 7).replace(/#\.m3u8$/i, "");
+    try {
+      return { prefix: dataUri.slice(0, idx + 7), text: atob(b64) };
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function extractBandwidthMbps(dataUri, text) {
+    var dec = decodeInlineM3u8(dataUri);
+    if (dec && dec.text) {
+      var m = dec.text.match(/BANDWIDTH=(\d+)/i);
+      if (m) {
+        var bps = Number(m[1]);
+        if (isFinite(bps) && bps > 0) {
+          return (bps / 1000000).toFixed(2);
+        }
+      }
+    }
+    if (typeof text === "string") {
+      var tm = text.match(/(\d+(?:[.,]\d+)?)\s*Mbps/i);
+      if (tm) return tm[1].replace(",", ".");
+    }
+    return "";
+  }
+
+  function demoteItaDefaultAudio(dataUri) {
+    if (typeof btoa !== "function") return dataUri;
+    var dec = decodeInlineM3u8(dataUri);
+    if (!dec || !dec.text) return dataUri;
+    var updated = dec.text.replace(
+      /(#EXT-X-MEDIA:TYPE=AUDIO[^\r\n]*NAME="Italiano"[^\r\n]*)/gi,
+      function (line) {
+        return line
+          .replace(/DEFAULT=YES/gi, "DEFAULT=NO")
+          .replace(/AUTOSELECT=YES/gi, "AUTOSELECT=NO");
+      }
+    );
+    if (updated === dec.text) return dataUri;
+    if (updated.length % 3 === 0) updated += "\n";
+    try {
+      return dec.prefix + btoa(updated) + "#.m3u8";
+    } catch (_e) {
+      return dataUri;
+    }
   }
 
   function parseResolution(text) {
@@ -171,7 +226,8 @@ function createSmartItaGetStreams(providers, config) {
 
     var offsetInfo = parseOffsetInfo(stream, text);
 
-    if (providerId === "movyita") {
+    var skipOffsetCheck = only1080p && preferOriginalAudio;
+    if (providerId === "movyita" && !skipOffsetCheck) {
       if (!allowOffset) {
         if (!offsetInfo.known) return null;
         if (offsetInfo.absMs >= maxDesktopOffsetMs) return null;
@@ -183,7 +239,17 @@ function createSmartItaGetStreams(providers, config) {
     var tier = 999;
     var resolvedLabel = res > 0 ? res + "p" : "HD";
 
-    if (providerId === "raiplay") {
+    if (only1080p) {
+      if (providerId === "raiplay" && res === 1080) {
+        tier = 10;
+        resolvedLabel = "1080p";
+      } else if (providerId === "movyita" && res === 1080) {
+        tier = 20;
+        resolvedLabel = "1080p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "raiplay") {
       if (res === 1080) {
         tier = 10;
         resolvedLabel = "1080p";
@@ -242,14 +308,29 @@ function createSmartItaGetStreams(providers, config) {
       cloned[key] = stream[key];
     }
     cloned.url = normalizeInlineM3u8Url(cloned.url);
+    if (preferOriginalAudio && providerId === "movyita") {
+      cloned.url = demoteItaDefaultAudio(cloned.url);
+    }
 
     var origName = stream.name ? String(stream.name).trim() : providerLabel;
     var origTitle = stream.title ? String(stream.title).trim() : (stream.description ? String(stream.description).trim() : "");
-    var offsetTag = (providerId === "movyita") ? formatOffsetTag(offsetInfo) : "";
+    var offsetTag = (providerId === "movyita" && !skipOffsetCheck) ? formatOffsetTag(offsetInfo) : "";
+    var mbpsStr = "";
+    if (showBitrateBadge) {
+      mbpsStr = extractBandwidthMbps(cloned.url, text);
+      if (!mbpsStr && providerId === "raiplay" && res === 1080) {
+        mbpsStr = "~5.2";
+      }
+    }
 
     cloned.name = profileLabel + " \u00b7 " + resolvedLabel + " \u00b7 " + providerLabel;
     var headerLine = providerLabel + " " + resolvedLabel;
-    if (offsetTag) {
+    if (mbpsStr) {
+      headerLine += " \u00b7 \uD83D\uDCCA " + mbpsStr + " Mbps";
+    }
+    if (preferOriginalAudio && providerId === "movyita") {
+      headerLine += " \u00b7 Audio Originale (+ ITA)";
+    } else if (offsetTag) {
       headerLine += " (" + offsetTag + ")";
     }
     cloned.title = origTitle ? (headerLine + "\n" + origTitle) : (headerLine + (origName && origName !== providerLabel ? "\n" + origName : ""));
@@ -258,7 +339,11 @@ function createSmartItaGetStreams(providers, config) {
       var hintsCopy = {};
       var hKeys = Object.keys(stream.behaviorHints);
       for (var h = 0; h < hKeys.length; h++) {
-        hintsCopy[hKeys[h]] = stream.behaviorHints[hKeys[h]];
+        var hk = hKeys[h];
+        if (preferOriginalAudio && providerId === "movyita" && (hk === "audioDelayMs" || hk === "audioDelayLanguage")) {
+          continue;
+        }
+        hintsCopy[hk] = stream.behaviorHints[hk];
       }
       cloned.behaviorHints = hintsCopy;
     }

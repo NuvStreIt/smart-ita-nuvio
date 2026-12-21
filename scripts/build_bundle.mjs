@@ -29,8 +29,8 @@ const PROVIDERS = [
     id: "raiplay",
     label: "RaiPlay",
     wave: 1,
-    timeoutMs: 3500,
-    maxTimerMs: 4000,
+    timeoutMs: 5000,
+    maxTimerMs: 5000,
     localRel: "prisynx/providers/raiplay.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/raiplay.js",
   },
@@ -38,8 +38,8 @@ const PROVIDERS = [
     id: "movyita",
     label: "MovyITA",
     wave: 1,
-    timeoutMs: 4000,
-    maxTimerMs: 4000,
+    timeoutMs: 10000,
+    maxTimerMs: 10000,
     localRel: "prisynx/providers/movyita.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/movyita.js",
   },
@@ -65,8 +65,8 @@ const PROVIDERS = [
     id: "vixsrc",
     label: "VixSrc",
     wave: 1,
-    timeoutMs: 3500,
-    maxTimerMs: 4000,
+    timeoutMs: 5000,
+    maxTimerMs: 5000,
     localRel: "prisynx/providers/vixsrc.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/vixsrc.js",
   },
@@ -74,8 +74,8 @@ const PROVIDERS = [
     id: "sc",
     label: "StreamingCommunity",
     wave: 1,
-    timeoutMs: 3500,
-    maxTimerMs: 4000,
+    timeoutMs: 5000,
+    maxTimerMs: 5000,
     localRel: "easystreams/providers/streamingcommunity.js",
     remoteUrl: "https://easystreams.realbestia.com/nuvio/providers/streamingcommunity.js",
   },
@@ -331,11 +331,14 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   allowAudioDelayOffset: __SMART_ALLOW_AUDIO_DELAY_OFFSET,
   profileLabel: __SMART_PROFILE_LABEL,
   maxResults: 5,
-  wave1DeadlineMs: 4000,
-  wave2DeadlineMs: 6000,
+  wave1DeadlineMs: ${opts.wave1DeadlineMs || 10000},
+  wave2DeadlineMs: ${opts.wave2DeadlineMs || 6000},
   graceWindowMs: 1000,
   maxDesktopOffsetMs: 200,
-  maxTvOffsetMs: 15000
+  maxTvOffsetMs: 15000,
+  only1080p: ${opts.only1080p ? "true" : "false"},
+  preferOriginalAudio: ${opts.preferOriginalAudio ? "true" : "false"},
+  showBitrateBadge: ${opts.showBitrateBadge ? "true" : "false"}
 });
 
 if (typeof module !== "undefined" && module.exports) {
@@ -379,23 +382,42 @@ async function main() {
 
   const providers = await loadProviders(mode);
 
+  const gabProviders = providers
+    .filter((p) => p.id === "raiplay" || p.id === "movyita")
+    .map((p) => (p.id === "movyita" ? { ...p, timeoutMs: 12000, maxTimerMs: 12000 } : { ...p, timeoutMs: 6000, maxTimerMs: 6000 }));
+
   const targets = [
     {
       filename: "smart_ita_desktop.js",
       scraperId: "smartita-desktop",
       profileLabel: "SmartITA Desktop",
       allowAudioDelayOffset: false,
+      providers: providers,
+      wave1DeadlineMs: 10000,
     },
     {
       filename: "smart_ita_tv.js",
       scraperId: "smartita-tv",
       profileLabel: "SmartITA TV",
       allowAudioDelayOffset: true,
+      providers: providers,
+      wave1DeadlineMs: 10000,
+    },
+    {
+      filename: "smart_gab_1080p.js",
+      scraperId: "smartgab-1080p",
+      profileLabel: "SmartGab 1080p",
+      allowAudioDelayOffset: true,
+      providers: gabProviders,
+      wave1DeadlineMs: 12000,
+      only1080p: true,
+      preferOriginalAudio: true,
+      showBitrateBadge: true,
     },
   ];
 
   for (const t of targets) {
-    const bundle = generateBundle(providers, orchestratorCode, t);
+    const bundle = generateBundle(t.providers, orchestratorCode, t);
     const outPath = path.join(OUT_DIR, t.filename);
     writeAtomicVerified(outPath, bundle);
     const kb = (Buffer.byteLength(bundle, "utf8") / 1024).toFixed(1);

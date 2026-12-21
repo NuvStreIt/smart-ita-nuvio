@@ -1,0 +1,39 @@
+{
+  "name": "SmartGab",
+  "version": "1.2.6",
+  "description": "Orchestratore HTTP 1080p puro per lingua originale (RaiPlay + MovyITA 1080p, audio originale di default, bitrate Mbps visibile, zero 720p).",
+  "author": "SmartITA Community",
+  "scrapers": [
+    {
+      "id": "smartgab-1080p",
+      "name": "🎞️ SmartGab 1080p",
+      "description": "Solo 1080p (RaiPlay + MovyITA, timeout 12 s): audio originale di default (+ ITA selezionabile), bitrate Mbps visibile, zero 720p e zero scarti per offset ITA.",
+      "version": "1.2.6",
+      "author": "SmartITA Community",
+      "resources": [
+        "stream"
+      ],
+      "idPrefixes": [
+        "tmdb:",
+        "tt"
+      ],
+      "supportedTypes": [
+        "movie",
+        "series",
+        "tv"
+      ],
+      "filename": "providers/smart_gab_1080p.js",
+      "enabled": true,
+      "contentLanguage": [
+        "en",
+        "it"
+      ],
+      "formats": [
+        "m3u8",
+        "mp4"
+      ],
+      "limited": false,
+      "supportsExternalPlayer": false
+    }
+  ]
+}

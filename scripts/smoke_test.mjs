@@ -15,6 +15,7 @@ const PLUGIN_ROOT = path.resolve(__dirname, "..");
 
 const DESKTOP_BUNDLE = path.join(PLUGIN_ROOT, "providers", "smart_ita_desktop.js");
 const TV_BUNDLE = path.join(PLUGIN_ROOT, "providers", "smart_ita_tv.js");
+const GAB_BUNDLE = path.join(PLUGIN_ROOT, "providers", "smart_gab_1080p.js");
 
 const TEST_TITLES = [
   { name: "Sinners (2025)", id: "tt31193180", type: "movie", season: undefined, episode: undefined, expectEarlyExit: true },
@@ -264,6 +265,15 @@ async function main() {
     console.log(`${t.name.padEnd(28)} | ${top ? `${top.name.replace("SmartITA TV · ", "")} [${r.count}] (${r.ms}ms)` : `MISS (${r.ms}ms)`}`);
   }
   console.log(`NuvioTV-NoTimers hits: ${noTimerHits}/${NO_TIMER_TITLES.length}`);
+
+  // Verify SmartGab 1080p loads cleanly in both timer and no-timer QuickJS sandboxes
+  if (!fs.existsSync(GAB_BUNDLE)) {
+    errors.push(`SmartGab bundle missing: ${GAB_BUNDLE}`);
+  } else {
+    createQuickJsLikeSandbox(GAB_BUNDLE, { noTimers: false });
+    createQuickJsLikeSandbox(GAB_BUNDLE, { noTimers: true });
+    console.log("SmartGab 1080p sandbox load: OK (timers + noTimers)");
+  }
 
   if (deskHits < 7) {
     errors.push(`Desktop hits too low: ${deskHits}/${TEST_TITLES.length} (min 7)`);

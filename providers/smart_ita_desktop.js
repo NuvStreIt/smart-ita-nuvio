@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA Desktop
- * Built: 2026-12-21T20:12:03.478Z
+ * Built: 2026-12-21T22:25:09.095Z
  * Profile: smartita-desktop | ALLOW_AUDIO_DELAY_OFFSET=false
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -152,7 +152,7 @@ function __smartLoadProvider(factory, maxTimerMs) {
   return fn;
 }
 
-/* ===== PROVIDER: raiplay (RaiPlay, maxTimerMs=4000) ===== */
+/* ===== PROVIDER: raiplay (RaiPlay, maxTimerMs=5000) ===== */
 var __smartProv_raiplay = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 // RaiPlay - provider per NuvioTV / Nuvio Mobile (nessun server esterno).
 // Ricerca programma (msearch RaiPlay) -> JSON programma/stagione -> relinker Mediapolis (output=62)
@@ -615,10 +615,10 @@ if (typeof module !== 'undefined' && module.exports) {
   globalThis.getStreams = getStreams;
 }
 
-}, 4000);
+}, 5000);
 
 
-/* ===== PROVIDER: movyita (MovyITA, maxTimerMs=4000) ===== */
+/* ===== PROVIDER: movyita (MovyITA, maxTimerMs=10000) ===== */
 var __smartProv_movyita = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 // MovyITA - Nuvio provider: Movy video (up to 4K) + StreamingCommunity/vixsrc Italian audio in a single HLS stream.
 // Written without async/await (generators via __async) so it runs on both Hermes and QuickJS plugin runtimes.
@@ -1545,7 +1545,7 @@ function getStreams(tmdbId, mediaType, season, episode) {
 if (typeof module !== "undefined" && module.exports) module.exports = { getStreams: getStreams, discoverMovyConfig: discoverMovyConfig };
 if (typeof globalThis !== "undefined") globalThis.getStreams = getStreams;
 
-}, 4000);
+}, 10000);
 
 
 /* ===== PROVIDER: pacc (PaCC, maxTimerMs=6000) ===== */
@@ -3522,7 +3522,7 @@ if (typeof globalThis !== 'undefined') {
 }, 6000);
 
 
-/* ===== PROVIDER: vixsrc (VixSrc, maxTimerMs=4000) ===== */
+/* ===== PROVIDER: vixsrc (VixSrc, maxTimerMs=5000) ===== */
 var __smartProv_vixsrc = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 // VixSrc - Nuvio provider: Direct streaming from VixSrc in HD/FHD with multi-audio and Italian tracks.
 // Written without async/await (generators via __async) so it runs seamlessly on Hermes and QuickJS plugin runtimes.
@@ -4217,10 +4217,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = { getStrea
 if (typeof globalThis !== "undefined") globalThis.getStreams = getStreams;
 if (typeof global !== "undefined") global.getStreams = getStreams;
 
-}, 4000);
+}, 5000);
 
 
-/* ===== PROVIDER: sc (StreamingCommunity, maxTimerMs=4000) ===== */
+/* ===== PROVIDER: sc (StreamingCommunity, maxTimerMs=5000) ===== */
 var __smartProv_sc = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -7385,15 +7385,15 @@ async function getStreams(id, type, season, episode, providerContext = null) {
 }
 module.exports = { getStreams };
 
-}, 4000);
+}, 5000);
 
 var __smartProviders = [
-  { id: "raiplay", label: "RaiPlay", wave: 1, timeoutMs: 3500, getStreams: __smartProv_raiplay },
-  { id: "movyita", label: "MovyITA", wave: 1, timeoutMs: 4000, getStreams: __smartProv_movyita },
+  { id: "raiplay", label: "RaiPlay", wave: 1, timeoutMs: 5000, getStreams: __smartProv_raiplay },
+  { id: "movyita", label: "MovyITA", wave: 1, timeoutMs: 10000, getStreams: __smartProv_movyita },
   { id: "pacc", label: "PaCC", wave: 2, timeoutMs: 6000, getStreams: __smartProv_pacc },
   { id: "cb01", label: "CB01", wave: 2, timeoutMs: 6000, getStreams: __smartProv_cb01 },
-  { id: "vixsrc", label: "VixSrc", wave: 1, timeoutMs: 3500, getStreams: __smartProv_vixsrc },
-  { id: "sc", label: "StreamingCommunity", wave: 1, timeoutMs: 3500, getStreams: __smartProv_sc }
+  { id: "vixsrc", label: "VixSrc", wave: 1, timeoutMs: 5000, getStreams: __smartProv_vixsrc },
+  { id: "sc", label: "StreamingCommunity", wave: 1, timeoutMs: 5000, getStreams: __smartProv_sc }
 ];
 
 /* SmartITA Orchestrator — ES2018 puro (compatibile QuickJS, Hermes, JSC, Node.js) */
@@ -7409,6 +7409,9 @@ function createSmartItaGetStreams(providers, config) {
   var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1000;
   var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
   var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 15000;
+  var only1080p = Boolean(cfg.only1080p);
+  var preferOriginalAudio = Boolean(cfg.preferOriginalAudio);
+  var showBitrateBadge = Boolean(cfg.showBitrateBadge);
   var hasSetTimeout = typeof setTimeout === "function";
   var hasClearTimeout = typeof clearTimeout === "function";
 
@@ -7471,6 +7474,58 @@ function createSmartItaGetStreams(providers, config) {
       }
     }
     return trimmed;
+  }
+
+  function decodeInlineM3u8(dataUri) {
+    if (typeof dataUri !== "string" || typeof atob !== "function") return null;
+    if (!/^data:\/\/application\/m3u8\/;base64,/i.test(dataUri)) return null;
+    var idx = dataUri.indexOf("base64,");
+    if (idx === -1) return null;
+    var b64 = dataUri.slice(idx + 7).replace(/#\.m3u8$/i, "");
+    try {
+      return { prefix: dataUri.slice(0, idx + 7), text: atob(b64) };
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function extractBandwidthMbps(dataUri, text) {
+    var dec = decodeInlineM3u8(dataUri);
+    if (dec && dec.text) {
+      var m = dec.text.match(/BANDWIDTH=(\d+)/i);
+      if (m) {
+        var bps = Number(m[1]);
+        if (isFinite(bps) && bps > 0) {
+          return (bps / 1000000).toFixed(2);
+        }
+      }
+    }
+    if (typeof text === "string") {
+      var tm = text.match(/(\d+(?:[.,]\d+)?)\s*Mbps/i);
+      if (tm) return tm[1].replace(",", ".");
+    }
+    return "";
+  }
+
+  function demoteItaDefaultAudio(dataUri) {
+    if (typeof btoa !== "function") return dataUri;
+    var dec = decodeInlineM3u8(dataUri);
+    if (!dec || !dec.text) return dataUri;
+    var updated = dec.text.replace(
+      /(#EXT-X-MEDIA:TYPE=AUDIO[^\r\n]*NAME="Italiano"[^\r\n]*)/gi,
+      function (line) {
+        return line
+          .replace(/DEFAULT=YES/gi, "DEFAULT=NO")
+          .replace(/AUTOSELECT=YES/gi, "AUTOSELECT=NO");
+      }
+    );
+    if (updated === dec.text) return dataUri;
+    if (updated.length % 3 === 0) updated += "\n";
+    try {
+      return dec.prefix + btoa(updated) + "#.m3u8";
+    } catch (_e) {
+      return dataUri;
+    }
   }
 
   function parseResolution(text) {
@@ -7569,7 +7624,8 @@ function createSmartItaGetStreams(providers, config) {
 
     var offsetInfo = parseOffsetInfo(stream, text);
 
-    if (providerId === "movyita") {
+    var skipOffsetCheck = only1080p && preferOriginalAudio;
+    if (providerId === "movyita" && !skipOffsetCheck) {
       if (!allowOffset) {
         if (!offsetInfo.known) return null;
         if (offsetInfo.absMs >= maxDesktopOffsetMs) return null;
@@ -7581,7 +7637,17 @@ function createSmartItaGetStreams(providers, config) {
     var tier = 999;
     var resolvedLabel = res > 0 ? res + "p" : "HD";
 
-    if (providerId === "raiplay") {
+    if (only1080p) {
+      if (providerId === "raiplay" && res === 1080) {
+        tier = 10;
+        resolvedLabel = "1080p";
+      } else if (providerId === "movyita" && res === 1080) {
+        tier = 20;
+        resolvedLabel = "1080p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "raiplay") {
       if (res === 1080) {
         tier = 10;
         resolvedLabel = "1080p";
@@ -7640,14 +7706,29 @@ function createSmartItaGetStreams(providers, config) {
       cloned[key] = stream[key];
     }
     cloned.url = normalizeInlineM3u8Url(cloned.url);
+    if (preferOriginalAudio && providerId === "movyita") {
+      cloned.url = demoteItaDefaultAudio(cloned.url);
+    }
 
     var origName = stream.name ? String(stream.name).trim() : providerLabel;
     var origTitle = stream.title ? String(stream.title).trim() : (stream.description ? String(stream.description).trim() : "");
-    var offsetTag = (providerId === "movyita") ? formatOffsetTag(offsetInfo) : "";
+    var offsetTag = (providerId === "movyita" && !skipOffsetCheck) ? formatOffsetTag(offsetInfo) : "";
+    var mbpsStr = "";
+    if (showBitrateBadge) {
+      mbpsStr = extractBandwidthMbps(cloned.url, text);
+      if (!mbpsStr && providerId === "raiplay" && res === 1080) {
+        mbpsStr = "~5.2";
+      }
+    }
 
     cloned.name = profileLabel + " \u00b7 " + resolvedLabel + " \u00b7 " + providerLabel;
     var headerLine = providerLabel + " " + resolvedLabel;
-    if (offsetTag) {
+    if (mbpsStr) {
+      headerLine += " \u00b7 \uD83D\uDCCA " + mbpsStr + " Mbps";
+    }
+    if (preferOriginalAudio && providerId === "movyita") {
+      headerLine += " \u00b7 Audio Originale (+ ITA)";
+    } else if (offsetTag) {
       headerLine += " (" + offsetTag + ")";
     }
     cloned.title = origTitle ? (headerLine + "\n" + origTitle) : (headerLine + (origName && origName !== providerLabel ? "\n" + origName : ""));
@@ -7656,7 +7737,11 @@ function createSmartItaGetStreams(providers, config) {
       var hintsCopy = {};
       var hKeys = Object.keys(stream.behaviorHints);
       for (var h = 0; h < hKeys.length; h++) {
-        hintsCopy[hKeys[h]] = stream.behaviorHints[hKeys[h]];
+        var hk = hKeys[h];
+        if (preferOriginalAudio && providerId === "movyita" && (hk === "audioDelayMs" || hk === "audioDelayLanguage")) {
+          continue;
+        }
+        hintsCopy[hk] = stream.behaviorHints[hk];
       }
       cloned.behaviorHints = hintsCopy;
     }
@@ -7865,11 +7950,14 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   allowAudioDelayOffset: __SMART_ALLOW_AUDIO_DELAY_OFFSET,
   profileLabel: __SMART_PROFILE_LABEL,
   maxResults: 5,
-  wave1DeadlineMs: 4000,
+  wave1DeadlineMs: 10000,
   wave2DeadlineMs: 6000,
   graceWindowMs: 1000,
   maxDesktopOffsetMs: 200,
-  maxTvOffsetMs: 15000
+  maxTvOffsetMs: 15000,
+  only1080p: false,
+  preferOriginalAudio: false,
+  showBitrateBadge: false
 });
 
 if (typeof module !== "undefined" && module.exports) {
