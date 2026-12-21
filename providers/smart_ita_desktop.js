@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA Desktop
- * Built: 2026-12-21T18:43:06.771Z
+ * Built: 2026-12-21T19:00:29.751Z
  * Profile: smartita-desktop | ALLOW_AUDIO_DELAY_OFFSET=false
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -96,15 +96,31 @@ function __smartSafeRequire(modName) {
   }
   throw new Error("SmartITA safeRequire: unsupported module '" + modName + "'");
 }
-function __smartLoadProvider(factory) {
+function __smartMakeCappedSetTimeout(maxMs) {
+  var cap = (typeof maxMs === "number" && maxMs > 0) ? maxMs : 4000;
+  var hostSetTimeout = (typeof setTimeout === "function") ? setTimeout : null;
+  if (!hostSetTimeout) return undefined;
+  return function(fn, delay) {
+    var d = Number(delay);
+    if (!isFinite(d) || d < 0) d = 0;
+    if (d > cap) d = cap;
+    var extra = Array.prototype.slice.call(arguments, 2);
+    if (extra.length === 0) {
+      return hostSetTimeout(fn, d);
+    }
+    return hostSetTimeout.apply(null, [fn, d].concat(extra));
+  };
+}
+function __smartLoadProvider(factory, maxTimerMs) {
   var g = (typeof globalThis !== "undefined") ? globalThis : (typeof global !== "undefined" ? global : {});
   var prevGetStreams = g.getStreams;
   var mod = { exports: {} };
+  var cappedSetTimeout = __smartMakeCappedSetTimeout(maxTimerMs);
   try {
     g.getStreams = undefined;
   } catch (_e) {}
   try {
-    factory(mod, mod.exports, __smartSafeRequire, g, __smartStubProcess);
+    factory(mod, mod.exports, __smartSafeRequire, g, __smartStubProcess, cappedSetTimeout);
   } catch (err) {
     if (typeof console !== "undefined" && console && typeof console.warn === "function") {
       console.warn("[SmartITA] provider init error:", err && err.message ? err.message : String(err));
@@ -123,8 +139,8 @@ function __smartLoadProvider(factory) {
   return fn;
 }
 
-/* ===== PROVIDER: raiplay (RaiPlay) ===== */
-var __smartProv_raiplay = __smartLoadProvider(function(module, exports, require, global, process) {
+/* ===== PROVIDER: raiplay (RaiPlay, maxTimerMs=4000) ===== */
+var __smartProv_raiplay = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 // RaiPlay - provider per NuvioTV / Nuvio Mobile (nessun server esterno).
 // Ricerca programma (msearch RaiPlay) -> JSON programma/stagione -> relinker Mediapolis (output=62)
 // dall'IP del dispositivo. L'URL HLS ha un token Akamai (hdnea) con validita' breve: va chiesto al momento.
@@ -586,11 +602,11 @@ if (typeof module !== 'undefined' && module.exports) {
   globalThis.getStreams = getStreams;
 }
 
-});
+}, 4000);
 
 
-/* ===== PROVIDER: movyita (MovyITA) ===== */
-var __smartProv_movyita = __smartLoadProvider(function(module, exports, require, global, process) {
+/* ===== PROVIDER: movyita (MovyITA, maxTimerMs=4000) ===== */
+var __smartProv_movyita = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 // MovyITA - Nuvio provider: Movy video (up to 4K) + StreamingCommunity/vixsrc Italian audio in a single HLS stream.
 // Written without async/await (generators via __async) so it runs on both Hermes and QuickJS plugin runtimes.
 
@@ -1516,11 +1532,11 @@ function getStreams(tmdbId, mediaType, season, episode) {
 if (typeof module !== "undefined" && module.exports) module.exports = { getStreams: getStreams, discoverMovyConfig: discoverMovyConfig };
 if (typeof globalThis !== "undefined") globalThis.getStreams = getStreams;
 
-});
+}, 4000);
 
 
-/* ===== PROVIDER: pacc (PaCC) ===== */
-var __smartProv_pacc = __smartLoadProvider(function(module, exports, require, global, process) {
+/* ===== PROVIDER: pacc (PaCC, maxTimerMs=6000) ===== */
+var __smartProv_pacc = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 // PaCC (pa.cc) - Nuvio Provider
 // Direct HLS streaming from PaCC with multi-audio Italian support and adaptive streaming.
 // Written without async/await (generators via __async) for seamless execution on Hermes and QuickJS runtimes.
@@ -2159,11 +2175,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = { getStrea
 if (typeof globalThis !== "undefined") globalThis.getStreams = cachedGetStreams;
 if (typeof global !== "undefined") global.getStreams = cachedGetStreams;
 
-});
+}, 6000);
 
 
-/* ===== PROVIDER: cb01 (CB01) ===== */
-var __smartProv_cb01 = __smartLoadProvider(function(module, exports, require, global, process) {
+/* ===== PROVIDER: cb01 (CB01, maxTimerMs=6000) ===== */
+var __smartProv_cb01 = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 var USER_AGENT = 'Mozilla/5.0 (Linux; Android 13; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 var TMDB_API_KEY = '68e094699525b18a70bab2f86b1fa706';
 
@@ -3490,11 +3506,11 @@ if (typeof globalThis !== 'undefined') {
   globalThis.getStreams = getStreams;
 }
 
-});
+}, 6000);
 
 
-/* ===== PROVIDER: vixsrc (VixSrc) ===== */
-var __smartProv_vixsrc = __smartLoadProvider(function(module, exports, require, global, process) {
+/* ===== PROVIDER: vixsrc (VixSrc, maxTimerMs=4000) ===== */
+var __smartProv_vixsrc = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 // VixSrc - Nuvio provider: Direct streaming from VixSrc in HD/FHD with multi-audio and Italian tracks.
 // Written without async/await (generators via __async) so it runs seamlessly on Hermes and QuickJS plugin runtimes.
 
@@ -4188,11 +4204,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = { getStrea
 if (typeof globalThis !== "undefined") globalThis.getStreams = getStreams;
 if (typeof global !== "undefined") global.getStreams = getStreams;
 
-});
+}, 4000);
 
 
-/* ===== PROVIDER: sc (StreamingCommunity) ===== */
-var __smartProv_sc = __smartLoadProvider(function(module, exports, require, global, process) {
+/* ===== PROVIDER: sc (StreamingCommunity, maxTimerMs=4000) ===== */
+var __smartProv_sc = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
   return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
@@ -7356,15 +7372,15 @@ async function getStreams(id, type, season, episode, providerContext = null) {
 }
 module.exports = { getStreams };
 
-});
+}, 4000);
 
 var __smartProviders = [
-  { id: "raiplay", label: "RaiPlay", wave: 1, timeoutMs: 4000, getStreams: __smartProv_raiplay },
-  { id: "movyita", label: "MovyITA", wave: 1, timeoutMs: 5500, getStreams: __smartProv_movyita },
-  { id: "pacc", label: "PaCC", wave: 2, timeoutMs: 7000, getStreams: __smartProv_pacc },
-  { id: "cb01", label: "CB01", wave: 2, timeoutMs: 7000, getStreams: __smartProv_cb01 },
-  { id: "vixsrc", label: "VixSrc", wave: 1, timeoutMs: 4500, getStreams: __smartProv_vixsrc },
-  { id: "sc", label: "StreamingCommunity", wave: 1, timeoutMs: 4500, getStreams: __smartProv_sc }
+  { id: "raiplay", label: "RaiPlay", wave: 1, timeoutMs: 3500, getStreams: __smartProv_raiplay },
+  { id: "movyita", label: "MovyITA", wave: 1, timeoutMs: 4000, getStreams: __smartProv_movyita },
+  { id: "pacc", label: "PaCC", wave: 2, timeoutMs: 6000, getStreams: __smartProv_pacc },
+  { id: "cb01", label: "CB01", wave: 2, timeoutMs: 6000, getStreams: __smartProv_cb01 },
+  { id: "vixsrc", label: "VixSrc", wave: 1, timeoutMs: 3500, getStreams: __smartProv_vixsrc },
+  { id: "sc", label: "StreamingCommunity", wave: 1, timeoutMs: 3500, getStreams: __smartProv_sc }
 ];
 
 /* SmartITA Orchestrator — ES2018 puro (compatibile QuickJS, Hermes, JSC, Node.js) */
@@ -7375,9 +7391,9 @@ function createSmartItaGetStreams(providers, config) {
   var allowOffset = Boolean(cfg.allowAudioDelayOffset);
   var profileLabel = cfg.profileLabel || (allowOffset ? "SmartITA TV" : "SmartITA Desktop");
   var maxResults = typeof cfg.maxResults === "number" ? cfg.maxResults : 5;
-  var wave1DeadlineMs = typeof cfg.wave1DeadlineMs === "number" ? cfg.wave1DeadlineMs : 5500;
-  var wave2DeadlineMs = typeof cfg.wave2DeadlineMs === "number" ? cfg.wave2DeadlineMs : 7500;
-  var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1200;
+  var wave1DeadlineMs = typeof cfg.wave1DeadlineMs === "number" ? cfg.wave1DeadlineMs : 4000;
+  var wave2DeadlineMs = typeof cfg.wave2DeadlineMs === "number" ? cfg.wave2DeadlineMs : 6000;
+  var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1000;
   var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
   var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 15000;
 
@@ -7804,9 +7820,9 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   allowAudioDelayOffset: __SMART_ALLOW_AUDIO_DELAY_OFFSET,
   profileLabel: __SMART_PROFILE_LABEL,
   maxResults: 5,
-  wave1DeadlineMs: 5500,
-  wave2DeadlineMs: 7500,
-  graceWindowMs: 1200,
+  wave1DeadlineMs: 4000,
+  wave2DeadlineMs: 6000,
+  graceWindowMs: 1000,
   maxDesktopOffsetMs: 200,
   maxTvOffsetMs: 15000
 });

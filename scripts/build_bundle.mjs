@@ -29,7 +29,8 @@ const PROVIDERS = [
     id: "raiplay",
     label: "RaiPlay",
     wave: 1,
-    timeoutMs: 4000,
+    timeoutMs: 3500,
+    maxTimerMs: 4000,
     localRel: "prisynx/providers/raiplay.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/raiplay.js",
   },
@@ -37,7 +38,8 @@ const PROVIDERS = [
     id: "movyita",
     label: "MovyITA",
     wave: 1,
-    timeoutMs: 5500,
+    timeoutMs: 4000,
+    maxTimerMs: 4000,
     localRel: "prisynx/providers/movyita.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/movyita.js",
   },
@@ -45,7 +47,8 @@ const PROVIDERS = [
     id: "pacc",
     label: "PaCC",
     wave: 2,
-    timeoutMs: 7000,
+    timeoutMs: 6000,
+    maxTimerMs: 6000,
     localRel: "prisynx/providers/pa.cc.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/pa.cc.js",
   },
@@ -53,7 +56,8 @@ const PROVIDERS = [
     id: "cb01",
     label: "CB01",
     wave: 2,
-    timeoutMs: 7000,
+    timeoutMs: 6000,
+    maxTimerMs: 6000,
     localRel: "prisynx/providers/plugin_cb01.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/plugin_cb01.js",
   },
@@ -61,7 +65,8 @@ const PROVIDERS = [
     id: "vixsrc",
     label: "VixSrc",
     wave: 1,
-    timeoutMs: 4500,
+    timeoutMs: 3500,
+    maxTimerMs: 4000,
     localRel: "prisynx/providers/vixsrc.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/vixsrc.js",
   },
@@ -69,7 +74,8 @@ const PROVIDERS = [
     id: "sc",
     label: "StreamingCommunity",
     wave: 1,
-    timeoutMs: 4500,
+    timeoutMs: 3500,
+    maxTimerMs: 4000,
     localRel: "easystreams/providers/streamingcommunity.js",
     remoteUrl: "https://easystreams.realbestia.com/nuvio/providers/streamingcommunity.js",
   },
@@ -233,15 +239,31 @@ function __smartSafeRequire(modName) {
   }
   throw new Error("SmartITA safeRequire: unsupported module '" + modName + "'");
 }
-function __smartLoadProvider(factory) {
+function __smartMakeCappedSetTimeout(maxMs) {
+  var cap = (typeof maxMs === "number" && maxMs > 0) ? maxMs : 4000;
+  var hostSetTimeout = (typeof setTimeout === "function") ? setTimeout : null;
+  if (!hostSetTimeout) return undefined;
+  return function(fn, delay) {
+    var d = Number(delay);
+    if (!isFinite(d) || d < 0) d = 0;
+    if (d > cap) d = cap;
+    var extra = Array.prototype.slice.call(arguments, 2);
+    if (extra.length === 0) {
+      return hostSetTimeout(fn, d);
+    }
+    return hostSetTimeout.apply(null, [fn, d].concat(extra));
+  };
+}
+function __smartLoadProvider(factory, maxTimerMs) {
   var g = (typeof globalThis !== "undefined") ? globalThis : (typeof global !== "undefined" ? global : {});
   var prevGetStreams = g.getStreams;
   var mod = { exports: {} };
+  var cappedSetTimeout = __smartMakeCappedSetTimeout(maxTimerMs);
   try {
     g.getStreams = undefined;
   } catch (_e) {}
   try {
-    factory(mod, mod.exports, __smartSafeRequire, g, __smartStubProcess);
+    factory(mod, mod.exports, __smartSafeRequire, g, __smartStubProcess, cappedSetTimeout);
   } catch (err) {
     if (typeof console !== "undefined" && console && typeof console.warn === "function") {
       console.warn("[SmartITA] provider init error:", err && err.message ? err.message : String(err));
@@ -278,10 +300,10 @@ var __SMART_PROFILE_LABEL = ${JSON.stringify(opts.profileLabel)};
   const providerBlocks = providers.map((p) => {
     const safeVar = `__smartProv_${p.id}`;
     return `
-/* ===== PROVIDER: ${p.id} (${p.label}) ===== */
-var ${safeVar} = __smartLoadProvider(function(module, exports, require, global, process) {
+/* ===== PROVIDER: ${p.id} (${p.label}, maxTimerMs=${p.maxTimerMs}) ===== */
+var ${safeVar} = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
 ${p.code}
-});
+}, ${p.maxTimerMs});
 `;
   }).join("\n");
 
@@ -296,9 +318,9 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   allowAudioDelayOffset: __SMART_ALLOW_AUDIO_DELAY_OFFSET,
   profileLabel: __SMART_PROFILE_LABEL,
   maxResults: 5,
-  wave1DeadlineMs: 5500,
-  wave2DeadlineMs: 7500,
-  graceWindowMs: 1200,
+  wave1DeadlineMs: 4000,
+  wave2DeadlineMs: 6000,
+  graceWindowMs: 1000,
   maxDesktopOffsetMs: 200,
   maxTvOffsetMs: 15000
 });
