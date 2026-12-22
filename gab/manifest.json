@@ -1,6 +1,6 @@
 {
   "name": "SmartGab",
-  "version": "1.2.9",
+  "version": "1.2.10",
   "description": "Orchestratore HTTP 1080p puro per lingua originale (RaiPlay + MovyITA 1080p, URL https:// diretto compatibile Auto-Sync sottotitoli Silero VAD, bitrate visibile, zero 720p).",
   "author": "SmartITA Community",
   "scrapers": [
@@ -8,7 +8,7 @@
       "id": "smartgab-1080p",
       "name": "🎞️ SmartGab 1080p",
       "description": "Solo 1080p (RaiPlay + MovyITA, timeout 12 s): estrae URL https:// diretto per audio originale + Auto-Sync sottotitoli Silero VAD (25↔23,976 fps), bitrate visibile, zero 720p.",
-      "version": "1.2.9",
+      "version": "1.2.10",
       "author": "SmartITA Community",
       "resources": [
         "stream"

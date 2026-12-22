@@ -386,6 +386,8 @@ async function main() {
     .filter((p) => p.id === "raiplay" || p.id === "movyita")
     .map((p) => (p.id === "movyita" ? { ...p, timeoutMs: 12000, maxTimerMs: 12000 } : { ...p, timeoutMs: 6000, maxTimerMs: 6000 }));
 
+  const tvProviders = providers.filter((p) => p.id !== "sc");
+
   const targets = [
     {
       filename: "smart_ita_desktop.js",
@@ -402,7 +404,7 @@ async function main() {
       scraperId: "smartita-tv",
       profileLabel: "SmartITA TV",
       allowAudioDelayOffset: true,
-      providers: providers,
+      providers: tvProviders,
       wave1DeadlineMs: 10000,
     },
     {
