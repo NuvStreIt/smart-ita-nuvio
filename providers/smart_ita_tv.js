@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA TV
- * Built: 2026-12-22T00:43:02.341Z
+ * Built: 2026-12-22T00:47:25.265Z
  * Profile: smartita-tv | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -7882,6 +7882,10 @@ function createSmartItaGetStreams(providers, config) {
       function maybeEarlyExit() {
         if (settled) return;
         if (completedCount >= entries.length) {
+          finalize();
+          return;
+        }
+        if (!hasSetTimeout && enableTier20Grace && bestTier <= 20) {
           finalize();
           return;
         }

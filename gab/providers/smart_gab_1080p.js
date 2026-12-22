@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartGab 1080p
- * Built: 2026-12-22T00:43:02.348Z
+ * Built: 2026-12-22T00:47:25.272Z
  * Profile: smartgab-1080p | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -2038,6 +2038,10 @@ function createSmartItaGetStreams(providers, config) {
       function maybeEarlyExit() {
         if (settled) return;
         if (completedCount >= entries.length) {
+          finalize();
+          return;
+        }
+        if (!hasSetTimeout && enableTier20Grace && bestTier <= 20) {
           finalize();
           return;
         }

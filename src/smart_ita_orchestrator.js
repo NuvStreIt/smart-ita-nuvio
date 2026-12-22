@@ -487,6 +487,10 @@ function createSmartItaGetStreams(providers, config) {
           finalize();
           return;
         }
+        if (!hasSetTimeout && enableTier20Grace && bestTier <= 20) {
+          finalize();
+          return;
+        }
         if (enableTier20Grace && bestTier <= 20 && (finishedById.vixsrc || finishedById.sc)) {
           scheduleGraceWindow();
         }
