@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA Desktop
- * Built: 2026-12-23T12:45:48.116Z
+ * Built: 2026-12-27T00:39:25.821Z
  * Profile: smartita-desktop | ALLOW_AUDIO_DELAY_OFFSET=false
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -5315,14 +5315,15 @@ var require_runtime_env = __commonJS({
 // cf_bypass.js
 var require_cf_bypass = __commonJS({
   "cf_bypass.js"(exports2, module2) {
+    "use strict";
     var fs = require("fs");
     var path = require("path");
     var activeBypasses = /* @__PURE__ */ new Map();
-    var configuredFlareSolverrUrls = String(process.env.FLARESOLVERR_URL || "http://flaresolverr:8191").split(",").map((value) => value.trim().replace(/\/+$/, "")).filter(Boolean);
-    var maxFlareSolverrEndpoints = Math.max(1, Number.parseInt(process.env.FLARESOLVERR_MAX_ENDPOINTS || "2", 10) || 2);
-    var FLARESOLVERR_URLS = configuredFlareSolverrUrls.slice(0, maxFlareSolverrEndpoints);
-    var DEFAULT_TIMEOUT = Number.parseInt(process.env.FLARESOLVERR_MAX_TIMEOUT || "55000", 10);
+    var configuredTrawlUrls = String(process.env.TRAWL_URL || "http://trawl:8191").split(",").map((value) => value.trim().replace(/\/+$/, "")).filter(Boolean);
+    var TRAWL_URLS = configuredTrawlUrls.length ? configuredTrawlUrls : ["http://trawl:8191"];
+    var DEFAULT_TIMEOUT = Math.max(1e3, Number.parseInt(process.env.TRAWL_MAX_TIMEOUT || "55000", 10) || 55e3);
     var ONE_SHOT_MIN_TIMEOUT = 15e3;
+    var DEFAULT_DIRECT_DOMAINS = "1337x.to,btmulu.live,damag.net";
     var nextUrl = 0;
     function sessionDir() {
       var _a;
@@ -5341,29 +5342,45 @@ var require_cf_bypass = __commonJS({
     function cfSessionFilePath(provider) {
       return path.join(sessionDir(), `cf-session-${String(provider || "default")}.json`);
     }
-    var DEFAULT_FLARE_PROXY = String(
-      process.env.FETCHER_PROXY || process.env.EASYJACK_WARP_PROXY_URL || "socks5h://warp-proxy:1080"
-    ).trim();
-    async function destroySession(endpoint, sessionId) {
-      if (!sessionId) return;
-      try {
-        await fetch(`${endpoint}/v1`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ cmd: "sessions.destroy", session: sessionId }),
-          signal: AbortSignal.timeout(5e3)
-        });
-      } catch (_) {
-      }
+    function defaultProxyUrl() {
+      const value = String(process.env.TRAWL_DEFAULT_PROXY || "").trim();
+      if (!value || /^direct$/i.test(value)) return "direct";
+      return value;
     }
-    function buildProxyPayload(proxyUrl) {
+    var directDomainsCache = { raw: null, values: [] };
+    function getDirectDomains() {
+      const raw = String(process.env.TRAWL_DIRECT_DOMAINS || process.env.FETCHER_DIRECT_DOMAINS || DEFAULT_DIRECT_DOMAINS);
+      if (directDomainsCache.raw !== raw) {
+        directDomainsCache = {
+          raw,
+          values: raw.split(",").map((value) => value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^\.+/, "")).filter(Boolean)
+        };
+      }
+      return directDomainsCache.values;
+    }
+    function isDirectDomain(url) {
+      let hostname = "";
+      try {
+        hostname = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+      } catch (_) {
+        return false;
+      }
+      if (!hostname) return false;
+      return getDirectDomains().some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+    }
+    function resolveProxyUrl(proxyUrl, url) {
+      if (isDirectDomain(url)) return "direct";
       const raw = String(proxyUrl || "").trim();
-      if (raw === "direct") return void 0;
-      const value = raw || DEFAULT_FLARE_PROXY;
-      if (!value || value === "direct") return void 0;
+      if (raw) return /^direct$/i.test(raw) ? "direct" : raw;
+      return defaultProxyUrl();
+    }
+    function buildProxyPayload(proxyUrl, url) {
+      const value = resolveProxyUrl(proxyUrl, url);
+      if (!value || /^direct$/i.test(value)) return void 0;
       try {
         const proxy = new URL(value);
-        const scheme = proxy.protocol.toLowerCase() === "socks5h:" ? "socks5:" : proxy.protocol;
+        const protocol = proxy.protocol.toLowerCase();
+        const scheme = protocol === "socks5h:" ? "socks5:" : protocol;
         const payload = { url: `${scheme}//${proxy.host}` };
         if (proxy.username) payload.username = decodeURIComponent(proxy.username);
         if (proxy.password) payload.password = decodeURIComponent(proxy.password);
@@ -5372,64 +5389,190 @@ var require_cf_bypass = __commonJS({
         return void 0;
       }
     }
-    async function createSession(endpoint, sessionId, proxyUrl) {
-      const payload = { cmd: "sessions.create", session: sessionId };
-      const proxy = buildProxyPayload(proxyUrl);
+    function cookieListToString(cookies) {
+      var _a, _b;
+      if (!cookies) return "";
+      if (typeof cookies === "string") return cookies.trim();
+      if (Array.isArray(cookies)) {
+        const values = /* @__PURE__ */ new Map();
+        for (const cookie of cookies) {
+          if (typeof cookie === "string" && cookie.trim()) {
+            const pair = cookie.trim();
+            const index = pair.indexOf("=");
+            if (index > 0) values.set(pair.slice(0, index), pair.slice(index + 1));
+            continue;
+          }
+          if (cookie == null ? void 0 : cookie.name) values.set(String(cookie.name), String((_a = cookie.value) != null ? _a : ""));
+        }
+        return [...values.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
+      }
+      if (typeof cookies === "object") {
+        if (cookies.name) return `${cookies.name}=${(_b = cookies.value) != null ? _b : ""}`;
+        return Object.entries(cookies).filter(([name]) => name).map(([name, value]) => `${name}=${value != null ? value : ""}`).join("; ");
+      }
+      return "";
+    }
+    function cleanRequestHeaders(headers) {
+      const clean = {};
+      if (!headers || typeof headers !== "object") return clean;
+      for (const [key, value] of Object.entries(headers)) {
+        if (value == null) continue;
+        const lower = String(key || "").toLowerCase();
+        if (lower !== "user-agent" && lower !== "cookie") clean[key] = value;
+      }
+      return clean;
+    }
+    function normalizeScrapeResult(data) {
+      var _a, _b, _c, _d, _e, _f;
+      const source = data && typeof data === "object" && data.solution && typeof data.solution === "object" ? data.solution : data;
+      if (!source || typeof source !== "object") {
+        return { status: 0, text: "", url: "", cookies: "", userAgent: "" };
+      }
+      const rawStatus = (_a = source.statusCode) != null ? _a : source.status;
+      const status = Number.isFinite(Number(rawStatus)) ? Number(rawStatus) : 0;
+      return {
+        status,
+        text: String((_c = (_b = source.html) != null ? _b : source.response) != null ? _c : ""),
+        url: String((_d = source.url) != null ? _d : ""),
+        cookies: cookieListToString(source.cookies),
+        userAgent: String((_f = (_e = source.userAgent) != null ? _e : source.user_agent) != null ? _f : "")
+      };
+    }
+    function scrapeErrorMessage(data, rawText) {
+      let message = "";
+      if (typeof data === "string") {
+        message = data;
+      } else if (data && typeof data === "object") {
+        if (typeof data.error === "string") message = data.error;
+        else if (data.error && typeof data.error === "object") {
+          message = String(data.error.message || data.error.error || "");
+        }
+        if (!message && typeof data.message === "string") message = data.message;
+      }
+      message = String(message || "").trim();
+      if (!message && typeof rawText === "string") {
+        const text = rawText.trim();
+        if (text && !text.startsWith("{") && !text.startsWith("[")) message = text.slice(0, 300);
+      }
+      return message;
+    }
+    function buildScrapeError(response, data, rawText) {
+      const message = scrapeErrorMessage(data, rawText);
+      const status = Number((response == null ? void 0 : response.status) || 0);
+      if (message) return new Error(message);
+      if (status === 403 || status === 503) return new Error(`HTTP ${status}`);
+      return new Error(`Trawl HTTP ${status || "error"}`);
+    }
+    async function readResponseJson(response) {
+      let rawText = null;
+      let data = null;
+      if (typeof (response == null ? void 0 : response.text) === "function") {
+        try {
+          rawText = await response.text();
+        } catch (_) {
+          rawText = null;
+        }
+        if (rawText) {
+          try {
+            data = JSON.parse(rawText);
+          } catch (_) {
+            data = null;
+          }
+        }
+      }
+      if (data == null && typeof (response == null ? void 0 : response.json) === "function") {
+        try {
+          data = await response.json();
+        } catch (_) {
+          data = null;
+        }
+      }
+      return { data, rawText };
+    }
+    async function trawlScrape(endpoint, {
+      url,
+      method = "GET",
+      postData = null,
+      headers = null,
+      proxyUrl = "",
+      maxTimeout = DEFAULT_TIMEOUT
+    } = {}) {
+      const requestedTimeout = Number(maxTimeout);
+      const timeout = Number.isFinite(requestedTimeout) && requestedTimeout > 0 ? requestedTimeout : DEFAULT_TIMEOUT;
+      const upperMethod = String(method || "GET").toUpperCase() === "POST" ? "POST" : "GET";
+      const payload = { url, method: upperMethod, maxTimeout: timeout };
+      if (postData != null) payload.body = typeof postData === "string" ? postData : String(postData);
+      if (headers && typeof headers === "object") {
+        const clean = cleanRequestHeaders(headers);
+        if (Object.keys(clean).length) payload.headers = clean;
+      }
+      if (upperMethod === "POST") {
+        const headerNames = Object.keys(payload.headers || {}).map((key) => key.toLowerCase());
+        if (!headerNames.includes("content-type")) {
+          payload.headers = { ...payload.headers || {}, "content-type": "application/x-www-form-urlencoded; charset=UTF-8" };
+        }
+      }
+      const proxy = buildProxyPayload(proxyUrl, url);
       if (proxy) payload.proxy = proxy;
-      const response = await fetch(`${endpoint}/v1`, {
+      if (upperMethod === "POST") payload.httpReplay = true;
+      const response = await fetch(`${endpoint}/scrape`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(1e4)
+        signal: AbortSignal.timeout(Math.max(timeout + 5e3, 1e4))
       });
-      const result = await response.json();
-      if (!response.ok || result.status !== "ok") {
-        throw new Error(result.message || `FlareSolverr sessions.create HTTP ${response.status}`);
+      const { data, rawText } = await readResponseJson(response);
+      const status = Number(response.status || 0);
+      const httpOk = typeof response.ok === "boolean" ? response.ok : status >= 200 && status < 300;
+      if (!httpOk) throw buildScrapeError(response, data, rawText);
+      if (data && typeof data === "object" && data.error && data.statusCode == null && data.html == null && data.status == null) {
+        throw buildScrapeError(response, data, rawText);
       }
+      if (!data || typeof data !== "object") {
+        throw new Error(typeof rawText === "string" && rawText.trim() ? rawText.trim().slice(0, 300) : "Risposta Trawl non valida");
+      }
+      return normalizeScrapeResult(data);
+    }
+    function captureClearance(state, result) {
+      const cookies = typeof (result == null ? void 0 : result.cookies) === "string" ? result.cookies : cookieListToString(result == null ? void 0 : result.cookies);
+      if (cookies) state.cookies = cookies;
+      if (result == null ? void 0 : result.userAgent) state.userAgent = String(result.userAgent);
+    }
+    function nextTrawlEndpoint() {
+      return TRAWL_URLS[nextUrl++ % TRAWL_URLS.length];
     }
     function getClearance(url, provider = "default", options = {}) {
       if (activeBypasses.has(provider)) return activeBypasses.get(provider);
-      const promise = resolveWithFlareSolverr(url, provider, options).finally(() => activeBypasses.delete(provider));
+      const promise = resolveWithTrawl(url, provider, options).finally(() => activeBypasses.delete(provider));
       activeBypasses.set(provider, promise);
       return promise;
     }
-    async function resolveWithFlareSolverr(url, provider, options = {}) {
-      var _a, _b, _c, _d, _e;
-      const sessionFile = path.join(sessionDir(), `cf-session-${provider}.json`);
-      let cookies = "";
-      try {
-        cookies = String(JSON.parse(fs.readFileSync(sessionFile, "utf8")).cookies || "");
-      } catch (_) {
-      }
-      const timeout = Number.parseInt(options.maxTimeout || options.requestTimeout || DEFAULT_TIMEOUT, 10);
-      const sessionId = `easystreams-${provider}`;
-      const payload = { cmd: "request.get", url, maxTimeout: Number.isFinite(timeout) ? timeout : DEFAULT_TIMEOUT, session: sessionId };
+    async function resolveWithTrawl(url, provider, options = {}) {
+      var _a;
+      const parsedTimeout = Number.parseInt(options.maxTimeout || options.requestTimeout || DEFAULT_TIMEOUT, 10);
+      const timeout = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : DEFAULT_TIMEOUT;
       const proxyUrl = String(options.proxyUrl || "").trim();
-      if (cookies) payload.cookies = cookies.split(";").map((item) => {
-        const index = item.indexOf("=");
-        return index > 0 ? { name: item.slice(0, index).trim(), value: item.slice(index + 1).trim() } : null;
-      }).filter(Boolean);
+      const headers = options.headers || null;
+      const sessionFile = path.join(sessionDir(), `cf-session-${provider}.json`);
       let lastError;
-      for (let attempt = 0; attempt < FLARESOLVERR_URLS.length; attempt++) {
-        const endpoint = FLARESOLVERR_URLS[nextUrl++ % FLARESOLVERR_URLS.length];
+      for (let attempt = 0; attempt < TRAWL_URLS.length; attempt++) {
+        const endpoint = nextTrawlEndpoint();
         try {
-          await destroySession(endpoint, sessionId);
-          await createSession(endpoint, sessionId, proxyUrl);
-          const response = await fetch(`${endpoint}/v1`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(Math.max(timeout + 5e3, 1e4))
+          const result = await trawlScrape(endpoint, {
+            url,
+            method: options.method || "GET",
+            postData: (_a = options.postData) != null ? _a : null,
+            headers,
+            proxyUrl,
+            maxTimeout: timeout
           });
-          const result = await response.json();
-          if (!response.ok || result.status !== "ok") throw new Error(result.message || `FlareSolverr HTTP ${response.status}`);
-          const solvedCookies = Array.isArray((_a = result.solution) == null ? void 0 : _a.cookies) ? result.solution.cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ") : cookies;
+          if (result.status >= 400) throw new Error(`HTTP ${result.status}`);
           const data = {
-            userAgent: ((_b = result.solution) == null ? void 0 : _b.userAgent) || "",
-            cookies: solvedCookies,
-            url: ((_c = result.solution) == null ? void 0 : _c.url) || url,
-            response: ((_d = result.solution) == null ? void 0 : _d.response) || "",
-            responseText: ((_e = result.solution) == null ? void 0 : _e.response) || "",
+            userAgent: result.userAgent || "",
+            cookies: result.cookies || "",
+            url: result.url || url,
+            response: result.text || "",
+            responseText: result.text || "",
             cookieDomains: [],
             timestamp: Date.now()
           };
@@ -5437,21 +5580,19 @@ var require_cf_bypass = __commonJS({
             fs.writeFileSync(sessionFile, JSON.stringify(data, null, 2));
           } catch (_) {
           }
-          await destroySession(endpoint, sessionId);
-          console.log(`[CF][${provider}] FlareSolverr bypass completato`);
+          console.log(`[CF][${provider}] Trawl bypass completato`);
           return data;
         } catch (error) {
           lastError = error;
-          await destroySession(endpoint, sessionId);
         }
       }
-      throw lastError || new Error("FlareSolverr non disponibile");
+      throw lastError || new Error("Trawl non disponibile");
     }
     function hasActiveBypass(provider) {
       return activeBypasses.has(provider);
     }
     function execPythonBypass() {
-      return Promise.reject(new Error("Camoufox/Scrapling rimosso: usare FlareSolverr"));
+      return Promise.reject(new Error("Camoufox/Scrapling rimosso: usare Trawl"));
     }
     function getStats() {
       return { active: activeBypasses.size, queued: 0, capacity: Infinity };
@@ -5464,14 +5605,27 @@ var require_cf_bypass = __commonJS({
     function defaultWarmUrl(provider) {
       const key = String(provider || "").trim().toLowerCase();
       if (key === "vixsrc") return "https://vixsrc.to";
-      if (key === "guardoserie") return "https://guardoserie.college";
+      if (key === "guardoserie") return "https://guardoseries.autos";
       return "";
     }
     function flareSessionState(provider) {
       const key = String(provider || "default").trim().toLowerCase() || "default";
       let state = flareSessions.get(key);
       if (!state) {
-        state = { ready: false, sessionId: `easystreams-${key}`, warmPromise: null, proactivePromise: null, warmUrl: defaultWarmUrl(key), proxyUrl: "" };
+        state = {
+          ready: false,
+          warmPromise: null,
+          refreshPromise: null,
+          proactivePromise: null,
+          inFlight: false,
+          warmUrl: defaultWarmUrl(key),
+          proxyUrl: "",
+          cookies: "",
+          userAgent: "",
+          blockedUntil: 0,
+          failStreak: 0,
+          failWindowStart: 0
+        };
         flareSessions.set(key, state);
       }
       if (!state.warmUrl) state.warmUrl = defaultWarmUrl(key);
@@ -5482,7 +5636,7 @@ var require_cf_bypass = __commonJS({
     }
     function isFlareSessionBusy2(provider) {
       const state = flareSessionState(provider);
-      return Boolean(state.warmPromise || state.refreshPromise);
+      return Boolean(state.warmPromise || state.refreshPromise || state.inFlight);
     }
     var FLARE_BLOCK_COOLDOWN_MS = 10 * 60 * 1e3;
     function markFlareSessionBlocked(state) {
@@ -5507,39 +5661,21 @@ var require_cf_bypass = __commonJS({
     }
     function isFlareBlockError(error) {
       const message = String((error == null ? void 0 : error.message) || "");
-      return /Cloudflare has blocked/i.test(message) || /^HTTP (403|503)$/i.test(message);
+      return /Cloudflare has blocked|ip is banned/i.test(message) || /^HTTP (403|503)$/i.test(message);
+    }
+    function isChallengeHtml(text) {
+      const html = String(text || "");
+      if (!html) return false;
+      const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "";
+      if (/just a moment|attention required|checking your browser/i.test(title)) return true;
+      return /<title[^>]*>\s*(?:just a moment|attention required|checking your browser)/i.test(html);
+    }
+    function isChallengeError(error) {
+      return Boolean(error == null ? void 0 : error.challenge) || /challenge/i.test(String((error == null ? void 0 : error.message) || ""));
     }
     function isFlareSessionBlocked2(provider) {
       const state = flareSessionState(provider);
       return Number(state.blockedUntil || 0) > Date.now();
-    }
-    function nextFlareSolverrEndpoint() {
-      return FLARESOLVERR_URLS[nextUrl++ % FLARESOLVERR_URLS.length];
-    }
-    async function flareV1(endpoint, payload, timeoutMs) {
-      const response = await fetch(`${endpoint}/v1`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(Math.max(Number(timeoutMs) || DEFAULT_TIMEOUT, 1e4))
-      });
-      const result = await response.json();
-      if (!response.ok || result.status !== "ok") {
-        throw new Error((result == null ? void 0 : result.message) || `FlareSolverr HTTP ${response.status}`);
-      }
-      return result;
-    }
-    function captureClearance(state, solution) {
-      var _a;
-      const cookieValues = /* @__PURE__ */ new Map();
-      if (Array.isArray(solution == null ? void 0 : solution.cookies)) {
-        for (const cookie of solution.cookies) {
-          if (cookie == null ? void 0 : cookie.name) cookieValues.set(String(cookie.name), String((_a = cookie.value) != null ? _a : ""));
-        }
-      }
-      const cookies = [...cookieValues.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
-      if (cookies) state.cookies = cookies;
-      if (solution == null ? void 0 : solution.userAgent) state.userAgent = solution.userAgent;
     }
     function routedFlareProxy(url) {
       var _a;
@@ -5555,39 +5691,38 @@ var require_cf_bypass = __commonJS({
       url,
       method = "GET",
       postData = null,
+      headers = null,
       proxyUrl = "",
       maxTimeout = DEFAULT_TIMEOUT
     } = {}) {
       if (!url) throw new Error("URL mancante");
       const state = flareSessionState(provider);
-      const effectiveProxy = setFlareProxy(state, proxyUrl || routedFlareProxy(url) || state.proxyUrl || DEFAULT_FLARE_PROXY);
-      const endpoint = nextFlareSolverrEndpoint();
+      const effectiveProxy = setFlareProxy(
+        state,
+        resolveProxyUrl(proxyUrl || routedFlareProxy(url) || state.proxyUrl || "", url)
+      );
+      const endpoint = nextTrawlEndpoint();
       const requestedTimeout = Number(maxTimeout);
       const solverTimeout = Number.isFinite(requestedTimeout) && requestedTimeout > 0 ? Math.max(requestedTimeout, ONE_SHOT_MIN_TIMEOUT) : DEFAULT_TIMEOUT;
-      const payload = {
-        cmd: method === "POST" ? "request.post" : "request.get",
+      const result = await trawlScrape(endpoint, {
         url,
+        method,
+        postData,
+        headers,
+        proxyUrl: effectiveProxy,
         maxTimeout: solverTimeout
-      };
-      const proxy = buildProxyPayload(effectiveProxy);
-      if (proxy) payload.proxy = proxy;
-      if (state.cookies) {
-        payload.cookies = state.cookies.split(";").map((item) => {
-          const index = item.indexOf("=");
-          return index > 0 ? { name: item.slice(0, index).trim(), value: item.slice(index + 1).trim() } : null;
-        }).filter(Boolean);
-      }
-      if (postData != null) payload.postData = postData;
-      const result = await flareV1(endpoint, payload, solverTimeout + 5e3);
-      const solution = result.solution || {};
-      const status = Number(solution.status || 0);
-      if (status >= 400) throw new Error(`HTTP ${status}`);
-      captureClearance(state, solution);
+      });
+      if (result.status >= 400) throw new Error(`HTTP ${result.status}`);
+      captureClearance(state, result);
+      state.ready = true;
+      state.blockedUntil = 0;
+      state.failStreak = 0;
+      state.failWindowStart = 0;
       return {
-        status,
-        text: String(solution.response || ""),
-        url: solution.url || url,
-        cookies: state.cookies || ""
+        status: result.status,
+        text: result.text,
+        url: result.url || url,
+        cookies: result.cookies || state.cookies || ""
       };
     }
     function warmFlareOnce(provider, warmUrl, { proxyUrl = "" } = {}) {
@@ -5596,18 +5731,23 @@ var require_cf_bypass = __commonJS({
         if (state.warmUrl && warmUrl !== state.warmUrl) resetFlareClearance(state);
         state.warmUrl = warmUrl;
       }
-      const nextProxy = setFlareProxy(state, proxyUrl || state.proxyUrl || DEFAULT_FLARE_PROXY);
+      const nextProxy = setFlareProxy(
+        state,
+        resolveProxyUrl(proxyUrl || state.proxyUrl || "", warmUrl || state.warmUrl)
+      );
       if (state.ready) return Promise.resolve(true);
       if (isFlareSessionBlocked2(provider)) return Promise.resolve(false);
       if (state.warmPromise) return state.warmPromise;
       state.warmPromise = (async () => {
-        if (!warmUrl) throw new Error("URL di warm-up mancante");
+        const target = warmUrl || state.warmUrl;
+        if (!target) throw new Error("URL di warm-up mancante");
         await flareRequestOnce(provider, {
-          url: warmUrl,
+          url: target,
           proxyUrl: nextProxy,
           maxTimeout: DEFAULT_TIMEOUT
         });
         state.ready = true;
+        state.blockedUntil = 0;
         return true;
       })().catch((error) => {
         resetFlareClearance(state);
@@ -5621,149 +5761,42 @@ var require_cf_bypass = __commonJS({
       return state.warmPromise;
     }
     function warmFlareSession2(provider, warmUrl, { proxyUrl = "" } = {}) {
-      if (usesOneShotFlare(provider)) {
-        return warmFlareOnce(provider, warmUrl, { proxyUrl });
-      }
-      const state = flareSessionState(provider);
-      if (warmUrl) state.warmUrl = warmUrl;
-      const rawProxy = String(proxyUrl || "").trim();
-      const nextProxy = rawProxy || state.proxyUrl || DEFAULT_FLARE_PROXY;
-      if (state.ready && nextProxy !== state.proxyUrl) {
-        state.ready = false;
-        destroySession(nextFlareSolverrEndpoint(), state.sessionId).catch(() => {
-        });
-      }
-      setFlareProxy(state, nextProxy);
-      if (state.ready) return Promise.resolve(true);
-      if (isFlareSessionBlocked2(provider)) return Promise.resolve(false);
-      if (state.warmPromise) return state.warmPromise;
-      state.warmPromise = (async () => {
-        if (!warmUrl) throw new Error("URL di warm-up mancante");
-        const endpoint = nextFlareSolverrEndpoint();
-        await destroySession(endpoint, state.sessionId);
-        await createSession(endpoint, state.sessionId, nextProxy);
-        const result = await flareV1(endpoint, {
-          cmd: "request.get",
-          url: warmUrl,
-          maxTimeout: DEFAULT_TIMEOUT,
-          session: state.sessionId
-        }, DEFAULT_TIMEOUT + 5e3);
-        captureClearance(state, result.solution);
-        state.ready = true;
-        return true;
-      })().catch((error) => {
-        resetFlareClearance(state);
-        if (isFlareBlockError(error)) {
-          markFlareSessionBlocked(state);
-        }
-        throw error;
-      }).finally(() => {
-        state.warmPromise = null;
-      });
-      return state.warmPromise;
+      return warmFlareOnce(provider, warmUrl, { proxyUrl });
     }
     function resetFlareSessions() {
-      for (const [providerKey, state] of flareSessions) {
-        if (state.sessionId && !usesOneShotFlare(providerKey)) {
-          destroySession(nextFlareSolverrEndpoint(), state.sessionId).catch(() => {
-          });
-        }
+      for (const [, state] of flareSessions) {
         state.ready = false;
         state.blockedUntil = 0;
         state.proxyUrl = "";
         state.cookies = "";
         state.userAgent = "";
+        state.failStreak = 0;
+        state.failWindowStart = 0;
       }
     }
     function refreshFlareSession(provider, { proactive = false } = {}) {
       const state = flareSessionState(provider);
-      if (usesOneShotFlare(provider)) {
-        if (proactive) {
-          if (state.refreshPromise) return state.refreshPromise;
-          if (state.proactivePromise) return state.proactivePromise;
-          const warmUrl3 = state.warmUrl || defaultWarmUrl(provider);
-          if (!warmUrl3 || isFlareSessionBlocked2(provider)) return Promise.resolve(false);
-          state.proactivePromise = (async () => {
-            try {
-              const probe = await tlsFetch(provider, {
-                url: warmUrl3,
-                proxyUrl: state.proxyUrl,
-                oneShot: true,
-                maxTimeout: 15e3
-              });
-              if (Number(probe.status || 0) >= 400) {
-                const error = new Error(`HTTP ${probe.status}`);
-                error.challenge = true;
-                throw error;
-              }
-              state.ready = true;
-              console.log(`[CF][${provider}] Cookie correnti validati via tls-client`);
-              return true;
-            } catch (error) {
-              if (!(error == null ? void 0 : error.challenge)) {
-                console.warn(`[CF][${provider}] Verifica cookie refresh fallita: ${error.message}`);
-                return false;
-              }
-              return refreshFlareSession(provider);
-            }
-          })().finally(() => {
-            state.proactivePromise = null;
-          });
-          return state.proactivePromise;
-        }
-        if (state.refreshPromise) return state.refreshPromise;
-        const warmUrl2 = state.warmUrl || defaultWarmUrl(provider);
-        if (!warmUrl2) return Promise.resolve(false);
-        state.refreshPromise = (async () => {
-          try {
-            await flareRequestOnce(provider, {
-              url: warmUrl2,
-              proxyUrl: state.proxyUrl,
-              maxTimeout: DEFAULT_TIMEOUT
-            });
-            state.ready = true;
-            state.failStreak = 0;
-            state.failWindowStart = 0;
-            console.log(`[CF][${provider}] Clearance aggiornata via one-shot`);
-            return true;
-          } catch (error) {
-            resetFlareClearance(state);
-            if (isFlareBlockError(error)) markFlareSessionBlocked(state);
-            console.warn(`[CF][${provider}] Refresh one-shot fallito: ${error.message}`);
-            return false;
-          } finally {
-            state.refreshPromise = null;
-          }
-        })();
-        return state.refreshPromise;
-      }
       if (state.refreshPromise) return state.refreshPromise;
       const warmUrl = state.warmUrl || defaultWarmUrl(provider);
       if (!warmUrl) return Promise.resolve(false);
       state.warmUrl = warmUrl;
       state.refreshPromise = (async () => {
         try {
-          const result = await flareV1(nextFlareSolverrEndpoint(), {
-            cmd: "request.get",
-            url: state.warmUrl,
-            maxTimeout: DEFAULT_TIMEOUT,
-            session: state.sessionId
-          }, DEFAULT_TIMEOUT + 5e3);
-          captureClearance(state, result.solution);
+          await flareRequestOnce(provider, {
+            url: warmUrl,
+            proxyUrl: state.proxyUrl,
+            maxTimeout: DEFAULT_TIMEOUT
+          });
           state.ready = true;
+          state.blockedUntil = 0;
           state.failStreak = 0;
           state.failWindowStart = 0;
-          console.log(`[CF][${provider}] Sessione aggiornata`);
+          console.log(`[CF][${provider}] Sessione Trawl aggiornata`);
           return true;
         } catch (error) {
-          console.warn(`[CF][${provider}] Refresh sessione fallito: ${error.message}`);
           resetFlareClearance(state);
-          if (isFlareBlockError(error)) {
-            markFlareSessionBlocked(state);
-            return false;
-          }
-          await warmFlareSession2(provider, state.warmUrl, { proxyUrl: state.proxyUrl }).catch(() => {
-          });
+          if (isFlareBlockError(error)) markFlareSessionBlocked(state);
+          console.warn(`[CF][${provider}] Refresh sessione fallito: ${error.message}`);
           return false;
         } finally {
           state.refreshPromise = null;
@@ -5773,7 +5806,7 @@ var require_cf_bypass = __commonJS({
     }
     async function flareRequest(provider, { url, method = "GET", postData = null, headers = null, maxTimeout = DEFAULT_TIMEOUT } = {}) {
       if (usesOneShotFlare(provider)) {
-        return flareRequestOnce(provider, { url, method, postData, maxTimeout });
+        return flareRequestOnce(provider, { url, method, postData, headers, maxTimeout });
       }
       if (!url) throw new Error("URL mancante");
       const state = flareSessionState(provider);
@@ -5790,46 +5823,38 @@ var require_cf_bypass = __commonJS({
       if (state.inFlight || state.refreshPromise || state.warmPromise) {
         throw new Error("Sessione FlareSolverr occupata");
       }
-      const endpoint = nextFlareSolverrEndpoint();
-      const payload = {
-        cmd: method === "POST" ? "request.post" : "request.get",
-        url,
-        maxTimeout,
-        session: state.sessionId
-      };
-      if (postData != null) payload.postData = postData;
+      const timeout = Number(maxTimeout);
+      const solverTimeout = Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_TIMEOUT;
+      const endpoint = nextTrawlEndpoint();
+      const effectiveProxy = setFlareProxy(
+        state,
+        resolveProxyUrl(routedFlareProxy(url) || state.proxyUrl || "", url)
+      );
       state.inFlight = true;
       try {
-        const result = await flareV1(endpoint, payload, Number(maxTimeout) + 5e3);
-        const solution = result.solution || {};
-        const status = Number(solution.status || 0);
-        if (status >= 400) throw new Error(`HTTP ${status}`);
+        const result = await trawlScrape(endpoint, {
+          url,
+          method,
+          postData,
+          headers,
+          proxyUrl: effectiveProxy,
+          maxTimeout: solverTimeout
+        });
+        if (result.status >= 400) throw new Error(`HTTP ${result.status}`);
         state.failStreak = 0;
-        captureClearance(state, solution);
-        const cookies = Array.isArray(solution == null ? void 0 : solution.cookies) ? solution.cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ") : state.cookies || "";
-        return { status, text: String(solution.response || ""), url: solution.url || url, cookies };
+        state.failWindowStart = 0;
+        captureClearance(state, result);
+        state.ready = true;
+        state.blockedUntil = 0;
+        return {
+          status: result.status,
+          text: result.text,
+          url: result.url || url,
+          cookies: result.cookies || state.cookies || ""
+        };
       } catch (error) {
         const message = String((error == null ? void 0 : error.message) || "");
-        if (/does not exist|no session/i.test(message)) {
-          state.ready = false;
-          const warmUrl = state.warmUrl || defaultWarmUrl(provider);
-          if (warmUrl) {
-            await warmFlareSession2(provider, warmUrl, { proxyUrl: state.proxyUrl }).catch(() => {
-            });
-            if (state.ready) {
-              const retryResult = await flareV1(endpoint, payload, Number(maxTimeout) + 5e3);
-              const retrySolution = retryResult.solution || {};
-              const retryStatus = Number(retrySolution.status || 0);
-              if (retryStatus < 400) {
-                state.failStreak = 0;
-                captureClearance(state, retrySolution);
-                const cookies = Array.isArray(retrySolution == null ? void 0 : retrySolution.cookies) ? retrySolution.cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ") : state.cookies || "";
-                return { status: retryStatus, text: String(retrySolution.response || ""), url: retrySolution.url || url, cookies };
-              }
-            }
-          }
-        }
-        const generous = Number(maxTimeout) >= 5e3;
+        const generous = solverTimeout >= 5e3;
         const transient = (error == null ? void 0 : error.name) === "TimeoutError" || (error == null ? void 0 : error.name) === "AbortError" || /^HTTP \d{3}$/.test(message) || !generous && /Timeout after/i.test(message);
         if (isFlareBlockError(error)) {
           resetFlareClearance(state);
@@ -5861,61 +5886,57 @@ var require_cf_bypass = __commonJS({
         state.inFlight = false;
       }
     }
-    var FETCHER_URL = (process.env.FLARE_FETCHER_URL || "http://flaresolverr:8192").replace(/\/+$/, "");
     async function tlsFetch(provider, { url, method = "GET", postData = null, headers = null, proxyUrl = "", oneShot = false, maxTimeout = 15e3 } = {}) {
       if (!url) throw new Error("URL mancante");
       if (isFlareSessionBusy2(provider) && !oneShot) throw new Error("Sessione FlareSolverr occupata");
       const state = flareSessionState(provider);
       if (proxyUrl) setFlareProxy(state, proxyUrl);
-      if (!state.cookies) {
-        if (!oneShot) {
-          const warmUrl = state.warmUrl || defaultWarmUrl(provider);
-          if (warmUrl) {
-            warmFlareSession2(provider, warmUrl, { proxyUrl: state.proxyUrl }).catch(() => {
-            });
+      const cleanHeaders = cleanRequestHeaders(headers);
+      const requestedTimeout = Number(maxTimeout);
+      const timeout = Math.min(Math.max(Number.isFinite(requestedTimeout) && requestedTimeout > 0 ? requestedTimeout : 15e3, 2e3), 6e4);
+      const resolvedProxy = resolveProxyUrl(proxyUrl || state.proxyUrl || "", url);
+      const endpoint = nextTrawlEndpoint();
+      try {
+        const result = await trawlScrape(endpoint, {
+          url,
+          method,
+          postData,
+          headers: cleanHeaders,
+          proxyUrl: resolvedProxy,
+          maxTimeout: timeout
+        });
+        const status = Number(result.status || 0);
+        const blocked = status === 403 || status === 503;
+        if (blocked || isChallengeHtml(result.text)) {
+          const error = new Error(blocked ? `HTTP ${status}` : "Challenge durante il fetch");
+          error.challenge = true;
+          if (blocked) {
+            resetFlareClearance(state);
+            markFlareSessionBlocked(state);
           }
-          throw new Error("Clearance non disponibile: sessione non ancora risolta");
+          throw error;
         }
-      }
-      const cleanHeaders = {};
-      if (headers && typeof headers === "object") {
-        for (const [key, value] of Object.entries(headers)) {
-          const lower = String(key || "").toLowerCase();
-          if (lower !== "user-agent" && lower !== "cookie") {
-            cleanHeaders[key] = value;
-          }
+        captureClearance(state, result);
+        state.ready = true;
+        state.blockedUntil = 0;
+        state.failStreak = 0;
+        state.failWindowStart = 0;
+        return {
+          status,
+          text: result.text,
+          url: result.url || url,
+          cookies: result.cookies || state.cookies || ""
+        };
+      } catch (error) {
+        if (isFlareBlockError(error)) {
+          error.challenge = true;
+          resetFlareClearance(state);
+          markFlareSessionBlocked(state);
+        } else if (isChallengeError(error)) {
+          error.challenge = true;
         }
-      }
-      const resolvedProxy = String(proxyUrl || state.proxyUrl || DEFAULT_FLARE_PROXY || "").trim();
-      const isDirect = resolvedProxy === "direct";
-      const payload = {
-        url,
-        method,
-        postData: postData == null ? null : String(postData),
-        cookies: state.cookies,
-        userAgent: state.userAgent || "",
-        proxy: isDirect ? "" : resolvedProxy,
-        proxyDirect: isDirect,
-        timeoutMs: Math.min(Math.max(Number(maxTimeout) || 15e3, 2e3), 6e4),
-        headers: cleanHeaders
-      };
-      const response = await fetch(`${FETCHER_URL}/fetch`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(Number(maxTimeout) + 2e3)
-      });
-      const data = await response.json().catch(() => ({}));
-      if (data.challenge) {
-        const error = new Error("Challenge durante il fetch");
-        error.challenge = true;
         throw error;
       }
-      if (data.error) throw new Error(`Fetcher: ${data.error}`);
-      const responseCookies = Array.isArray(data.responseCookies) ? data.responseCookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ") : "";
-      if (responseCookies) state.cookies = responseCookies;
-      const cookies = responseCookies || state.cookies || "";
-      return { status: Number(data.status || 0), text: String(data.text || ""), url, cookies };
     }
     async function fetchFlarePage(provider, request) {
       const req = typeof request === "string" ? { url: request } : request;
@@ -6451,7 +6472,7 @@ var require_cloudflare_provider_fetch = __commonJS({
         };
       } catch (error) {
         if ((error == null ? void 0 : error.code) === "FLARE_BYPASS_IN_PROGRESS") throw error;
-        if (/Clearance non disponibile|FlareSolverr non disponibile|Sessione FlareSolverr non pronta|Sessione FlareSolverr occupata|Challenge durante il fetch/i.test(String((error == null ? void 0 : error.message) || ""))) {
+        if (/Clearance non disponibile|FlareSolverr non disponibile|Trawl non disponibile|Trawl HTTP \d+|Sessione FlareSolverr non pronta|Sessione FlareSolverr occupata|Challenge durante il fetch/i.test(String((error == null ? void 0 : error.message) || ""))) {
           const requestOptions = {
             ...options,
             forceProviderProxy: true
@@ -7183,10 +7204,10 @@ async function getStreams(id, type, season, episode, providerContext = null) {
     logProviderFailure(
       "streamingcommunity",
       "vixsrc.session",
-      { name: "CloudflareSessionError", code: "CF_SESSION_NOT_READY", message: "FlareSolverr session not ready; warming in background" }
+      { name: "CloudflareSessionError", code: "CF_SESSION_NOT_READY", message: "Trawl session not ready; warming in background" }
     );
     if (warming) {
-      warming.then(() => console.log("[StreamingCommunity] Sessione FlareSolverr pronta!")).catch((e) => console.error("[StreamingCommunity] Warm-up sessione fallito:", e.message));
+      warming.then(() => console.log("[StreamingCommunity] Sessione Trawl pronta!")).catch((e) => console.error("[StreamingCommunity] Warm-up sessione fallito:", e.message));
     }
     return [];
   }
