@@ -62,14 +62,14 @@ const PROVIDERS = [
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/plugin_cb01.js",
   },
   {
-    id: "eurostreaming",
-    label: "Eurostreaming",
+    id: "guardoserie",
+    label: "Guardoserie",
     wave: 2,
     mediaTypes: ["tv", "series"],
-    timeoutMs: 8000,
-    maxTimerMs: 8000,
-    localRel: "prisynx/providers/plugin_es_nuvio.js",
-    remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/plugin_es_nuvio.js",
+    timeoutMs: 6000,
+    maxTimerMs: 6000,
+    localRel: "prisynx/providers/guardoserie.js",
+    remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/guardoserie.js",
   },
   {
     id: "vixsrc",
@@ -412,7 +412,7 @@ async function main() {
       allowAudioDelayOffset: false,
       providers: providers,
       wave1DeadlineMs: 10000,
-      wave2DeadlineMs: 8000,
+      wave2DeadlineMs: 6000,
       maxTvOffsetMs: 5000,
     },
     {
@@ -423,7 +423,7 @@ async function main() {
       allowAudioDelayOffset: true,
       providers: tvProviders,
       wave1DeadlineMs: 10000,
-      wave2DeadlineMs: 8000,
+      wave2DeadlineMs: 6000,
       maxTvOffsetMs: 5000,
     },
     {

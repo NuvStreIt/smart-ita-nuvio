@@ -1,44 +1,47 @@
-# SmartITA — Plugin JS Wrapper per Nuvio
+# SmartITA & SmartGab — Plugin JS Wrapper per Nuvio
 
-Orchestratore HTTP gratuito 1-click per **Nuvio** (`Desktop`, `TV`, `Mobile`) senza alcuna modifica ai binari ufficiali dell'app.
+Orchestratori HTTP gratuiti per **Nuvio** (`Desktop`, `TV`, `Mobile`) senza alcuna modifica ai binari ufficiali dell'app. Zero dipendenze `npm`, zero credenziali, zero `eval()`.
 
-Aggrega in parallelo 6 sorgenti italiane selezionate, scarta automaticamente flussi rotti/fuori sync/4K/watermark e restituisce al massimo **5 stream** già ordinati per qualità e affidabilità, con **early-exit** rapido.
+## Manifest Live
 
-## Profili inclusi in `manifest.json`
+- **Famiglia ITA (`SmartITA`)**: `https://raw.githubusercontent.com/NuvStreIt/smart-ita-nuvio/main/manifest.json`
+- **Personale Originale (`SmartGab 1080p`)**: `https://raw.githubusercontent.com/NuvStreIt/smart-ita-nuvio/main/gab/manifest.json`
 
-| Scraper ID | Nome | Profilo sync audio | Dispositivi |
+## Profili inclusi
+
+| Bundle | Scraper ID | Profilo | Dispositivi |
 |---|---|---|---|
-| `smartita-desktop` | `🎬 SmartITA Desktop` | Accetta `MovyITA 1080p` solo se `in sync` o `|offset| < 200 ms` | Windows, macOS, Android, iOS |
-| `smartita-tv` | `📺 SmartITA TV` | Accetta `MovyITA 1080p` con offset automatico (`behaviorHints.audioDelayMs` preservato) | NuvioTV / Fire Stick |
+| `providers/smart_ita_desktop.js` | `smartita-desktop` | `MovyITA 1080p` solo se `in sync` o `|offset| < 200 ms`; include `StreamingCommunity`; no-op `0 ms` su `NuvioTV` (assenza `setTimeout`) | Windows, macOS, Android, iOS |
+| `providers/smart_ita_tv.js` | `smartita-tv` | `MovyITA 1080p` con `|offset| <= 5 s` (`behaviorHints.audioDelayMs` preservato, PR `#3781`); fast-exit immediato senza `setTimeout`; `SC` rimosso su TV | NuvioTV / Fire Stick |
+| `gab/providers/smart_gab_1080p.js` | `smartgab-1080p` | Solo `1080p` sui film (`RaiPlay` + `MovyITA`, URL `https://` diretto per `Silero VAD`, bitrate `📊 Mbps`); fallback `VixSrc` Wave 2 **solo su serie TV** quando Wave 1 è vuota | Windows, macOS, Android, Fire Stick |
 
-## Ordine di priorità (Tier)
+## Architettura 2-Wave (Zero-Orphan)
 
-1. **Tier 10**: `RaiPlay 1080p` (escluso il probe fittizio su `tmdbId === '603'`)
-2. **Tier 20**: `MovyITA 1080p` (sync-validato per profilo)
-3. **Tier 30**: `PaCC 1080p`
-4. **Tier 35/36**: `VixSrc 1080p` / `StreamingCommunity 1080p`
-5. **Tier 40**: `CB01 1080p`
-6. **Tier 50/60**: `VixSrc 720p` / `StreamingCommunity 720p` (fallback pulito senza watermark)
+### `SmartITA` (`Desktop` / `TV`)
+- **Wave 1** (budget `10 s` per `MovyITA`, `5 s` per gli altri):
+  - **Tier 10**: `RaiPlay 1080p` (escluso probe fittizio `tmdbId === '603'`)
+  - **Tier 20**: `MovyITA 1080p` (sync-validato: `< 200 ms` Desktop, `<= 5000 ms` TV)
+  - **Tier 25 / 30**: `StreamingCommunity 1080p / 720p` *(solo Desktop — rimosso su TV per `HTTP 410`)*
+  - **Tier 26 / 35**: `VixSrc 1080p / 720p` (URL inline normalizzato `data://application/m3u8/;base64,...#.m3u8`)
+- **Wave 2** (solo su miss di Wave 1):
+  - **Tier 40**: `CB01 1080p`
+  - **Tier 42 / 52**: `Guardoserie 1080p / 720p` *(**solo `tv`/`series`**, zero impatto sui film)*
+  - **Tier 50**: `PaCC 1080p`
 
-Scarti permanenti: `4K/2160p`, `DualSync`, `Altadefinizione`, `sun2.warmsquare.top`, `Solo audio originale`, `⛔`, `Audio non in sync` / `versioni diverse` / `velocità`.
+### Scarti permanenti
+`4K/2160p`, `DualSync`, `Altadefinizione`, `sun2.warmsquare.top`, e (solo `SmartITA`) `Solo audio originale`, `⛔`, `Audio non in sync` / `versioni diverse` / `velocità`.
 
-## Comandi locali (zero dipendenze `npm`)
+## Comandi locali
 
 ```bash
 # Build da cache locale o direttamente da upstream
 node scripts/build_bundle.mjs --local
 node scripts/build_bundle.mjs --remote
 
-# Smoke test in sandbox restrittivo QuickJS-like (8 titoli reali)
+# Smoke test in sandbox restrittivo QuickJS-like (anti-429 sequenziale)
 node scripts/smoke_test.mjs
 ```
 
 ## Aggiornamento automatico
 
-Il workflow `.github/workflows/sync-upstream.yml` gira ogni 12 ore su GitHub Actions (free tier): riscarica i provider upstream, ricostruisce i bundle ed esegue `smoke_test.mjs`. Il commit automatico avviene **solo** se tutti gli assert passano.
-
-## Sicurezza & Compatibilità
-
-- ES2018 puro, zero `eval()`, zero `new Function()`.
-- Isolamento IIFE per ogni provider con `safeRequire` (compatibile con `QuickJS`, `Hermes`, `JavaScriptCore` e Node.js).
-- Nessuna credenziale, nessun token, nessun servizio a pagamento.
+Il workflow `.github/workflows/sync-upstream.yml` gira ogni 12 ore su GitHub Actions: riscarica i provider upstream, ricostruisce i 3 bundle ed esegue `smoke_test.mjs`. Il commit automatico avviene **solo** se tutti gli assert passano.

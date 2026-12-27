@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * SmartITA Smoke Test — Sandbox restrittivo QuickJS-like (NO fs/path/crypto/undici al top-level).
- * Verifica entrambi i bundle (Desktop e TV) su 8 titoli reali con asserzioni bloccanti.
+ * SmartITA & SmartGab Smoke Test — Sandbox restrittivo QuickJS-like (NO fs/path/crypto/undici al top-level).
+ * Anti-429 friendly: esecuzione sequenziale con pausa tra titoli.
+ * Verifica tutti e 3 i bundle (Desktop, TV, SmartGab 1080p) con asserzioni bloccanti.
  */
 
 import fs from "node:fs";
@@ -36,11 +37,14 @@ const FORBIDDEN_SUBSTRINGS = [
   "\uD83E\uDDEA",
 ];
 
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 function createQuickJsLikeSandbox(bundlePath, opts = {}) {
   const code = fs.readFileSync(bundlePath, "utf8");
   const mod = { exports: {} };
 
-  // Minimal QuickJS-like globals: NO fs, NO path, NO crypto, NO undici, NO process
   const sandbox = {
     module: mod,
     exports: mod.exports,
@@ -142,8 +146,8 @@ function checkStreamSafety(profile, titleName, streams) {
         : null;
       const textMs = parseOffsetMsFromText(s.title || "");
       const effectiveMs = hintMs !== null ? hintMs : textMs;
-      if (effectiveMs !== null && effectiveMs > 15000) {
-        errs.push(`[TV] ${titleName}: MovyITA offset ${effectiveMs}ms > 15000ms cap allowed unexpectedly!`);
+      if (effectiveMs !== null && effectiveMs > 5000) {
+        errs.push(`[TV] ${titleName}: MovyITA offset ${effectiveMs}ms > 5000ms cap allowed unexpectedly!`);
       }
     }
   }
@@ -164,28 +168,44 @@ async function runProfile(label, getStreams, title) {
   return { label, title: title.name, ms, count: streams.length, streams, error };
 }
 
+function checkStaticBundles() {
+  const errs = [];
+  const tvCode = fs.readFileSync(TV_BUNDLE, "utf8");
+  const deskCode = fs.readFileSync(DESKTOP_BUNDLE, "utf8");
+  const gabCode = fs.readFileSync(GAB_BUNDLE, "utf8");
+
+  if (tvCode.includes("PROVIDER: sc (")) errs.push("[Static] smart_ita_tv.js must NOT include StreamingCommunity (sc)");
+  if (!tvCode.includes("PROVIDER: guardoserie (")) errs.push("[Static] smart_ita_tv.js must include Guardoserie");
+  if (!tvCode.includes("maxTvOffsetMs: 5000")) errs.push("[Static] smart_ita_tv.js must set maxTvOffsetMs: 5000");
+  if (!deskCode.includes("PROVIDER: guardoserie (")) errs.push("[Static] smart_ita_desktop.js must include Guardoserie");
+  if (!gabCode.includes("allowSeries720pFallback: true")) errs.push("[Static] smart_gab_1080p.js must set allowSeries720pFallback: true");
+  if (gabCode.includes("PROVIDER: guardoserie (")) errs.push("[Static] smart_gab_1080p.js must NOT include Guardoserie");
+  return errs;
+}
+
 async function main() {
-  if (!fs.existsSync(DESKTOP_BUNDLE) || !fs.existsSync(TV_BUNDLE)) {
+  if (!fs.existsSync(DESKTOP_BUNDLE) || !fs.existsSync(TV_BUNDLE) || !fs.existsSync(GAB_BUNDLE)) {
     throw new Error("Bundles missing. Run scripts/build_bundle.mjs first.");
   }
 
+  const errors = [...checkStaticBundles()];
+
   const deskFn = createQuickJsLikeSandbox(DESKTOP_BUNDLE);
   const tvFn = createQuickJsLikeSandbox(TV_BUNDLE);
+  const gabFn = createQuickJsLikeSandbox(GAB_BUNDLE);
 
-  const errors = [];
   let deskHits = 0;
   let tvHits = 0;
   let offsetCheckObserved = false;
 
-  console.log("=== SmartITA Smoke Test (QuickJS-like Sandbox) ===");
+  console.log("=== SmartITA Smoke Test (QuickJS-like Sandbox, sequential anti-429) ===");
   console.log("Title                        | Desktop Winner (ms)                       | TV Winner (ms)");
   console.log("-".repeat(115));
 
   for (const t of TEST_TITLES) {
-    const [d, tv] = await Promise.all([
-      runProfile("Desktop", deskFn, t),
-      runProfile("TV", tvFn, t),
-    ]);
+    const d = await runProfile("Desktop", deskFn, t);
+    await sleep(300);
+    const tv = await runProfile("TV", tvFn, t);
 
     if (d.error) errors.push(`[Desktop] ${t.name}: error ${d.error}`);
     if (tv.error) errors.push(`[TV] ${t.name}: error ${tv.error}`);
@@ -204,12 +224,8 @@ async function main() {
     console.log(`${t.name.padEnd(28)} | ${dSummary.padEnd(41)} | ${tvSummary}`);
 
     if (t.guardMatrixProbe) {
-      if (dTop && /raiplay/i.test(dTop.name)) {
-        errors.push(`[Desktop] ${t.name}: RaiPlay 603 probe leaked!`);
-      }
-      if (tvTop && /raiplay/i.test(tvTop.name)) {
-        errors.push(`[TV] ${t.name}: RaiPlay 603 probe leaked!`);
-      }
+      if (dTop && /raiplay/i.test(dTop.name)) errors.push(`[Desktop] ${t.name}: RaiPlay 603 probe leaked!`);
+      if (tvTop && /raiplay/i.test(tvTop.name)) errors.push(`[TV] ${t.name}: RaiPlay 603 probe leaked!`);
     }
 
     if (t.checkOffsetDiff && tvTop && /movyita/i.test(tvTop.name)) {
@@ -221,15 +237,33 @@ async function main() {
         if (dTop && /movyita/i.test(dTop.name)) {
           errors.push(`[Diff] ${t.name}: TV got MovyITA ${tvMs}ms, Desktop must NOT pick MovyITA!`);
         }
-        if (tvTop.behaviorHints && typeof tvTop.behaviorHints.audioDelayMs !== "number") {
-          // Warn only if upstream didn't emit numeric audioDelayMs
-        }
       }
     }
+    await sleep(800);
   }
 
   console.log("-".repeat(115));
   console.log(`Hits: Desktop ${deskHits}/${TEST_TITLES.length} | TV ${tvHits}/${TEST_TITLES.length} | Offset diff observed: ${offsetCheckObserved}`);
+
+  // SmartGab 1080p checks: movie = pure 1080p + direct https://; tv = fallback VixSrc works on MasterChef S16E01
+  console.log("\n=== SmartGab 1080p Checks ===");
+  const gabMovie = await runProfile("SmartGab-Movie", gabFn, { name: "Sinners (2025)", id: "tt31193180", type: "movie" });
+  console.log(`Sinners (movie)              | ${gabMovie.streams[0] ? `${gabMovie.streams[0].name} (${gabMovie.ms}ms)` : `MISS (${gabMovie.ms}ms)`}`);
+  for (const s of gabMovie.streams) {
+    if (!/\b1080p\b/i.test(String(s.name || ""))) {
+      errors.push(`[SmartGab-Movie] Non-1080p leaked on movie: '${s.name}'`);
+    }
+    if (/movyita/i.test(String(s.name || "")) && !/^https:\/\//i.test(String(s.url || ""))) {
+      errors.push(`[SmartGab-Movie] MovyITA must expose direct https:// URL for Silero VAD, got '${String(s.url || "").slice(0, 40)}'`);
+    }
+  }
+  await sleep(800);
+
+  const gabSeries = await runProfile("SmartGab-Series", gabFn, { name: "MasterChef Italia S16E01", id: "55630", type: "tv", season: 16, episode: 1 });
+  console.log(`MasterChef S16E01 (tv)       | ${gabSeries.streams[0] ? `${gabSeries.streams[0].name} (${gabSeries.ms}ms)` : `MISS (${gabSeries.ms}ms)`}`);
+  if (gabSeries.count < 1) {
+    errors.push("[SmartGab-Series] Expected >= 1 stream on MasterChef Italia S16E01 (Wave 2 VixSrc fallback)");
+  }
 
   // Dedicated NuvioTV (Android / Fire OS) QuickJS simulation: NO setTimeout / clearTimeout globals
   let desktopNoopFetchCalls = 0;
@@ -263,24 +297,15 @@ async function main() {
     errors.push(...checkStreamSafety("TV", t.name, r.streams));
     const top = r.streams[0];
     console.log(`${t.name.padEnd(28)} | ${top ? `${top.name.replace("SmartITA TV · ", "")} [${r.count}] (${r.ms}ms)` : `MISS (${r.ms}ms)`}`);
+    await sleep(600);
   }
   console.log(`NuvioTV-NoTimers hits: ${noTimerHits}/${NO_TIMER_TITLES.length}`);
 
-  // Verify SmartGab 1080p loads cleanly in both timer and no-timer QuickJS sandboxes
-  if (!fs.existsSync(GAB_BUNDLE)) {
-    errors.push(`SmartGab bundle missing: ${GAB_BUNDLE}`);
-  } else {
-    createQuickJsLikeSandbox(GAB_BUNDLE, { noTimers: false });
-    createQuickJsLikeSandbox(GAB_BUNDLE, { noTimers: true });
-    console.log("SmartGab 1080p sandbox load: OK (timers + noTimers)");
-  }
+  createQuickJsLikeSandbox(GAB_BUNDLE, { noTimers: true });
+  console.log("SmartGab 1080p sandbox load: OK (timers + noTimers)");
 
-  if (deskHits < 7) {
-    errors.push(`Desktop hits too low: ${deskHits}/${TEST_TITLES.length} (min 7)`);
-  }
-  if (tvHits < 7) {
-    errors.push(`TV hits too low: ${tvHits}/${TEST_TITLES.length} (min 7)`);
-  }
+  if (deskHits < 7) errors.push(`Desktop hits too low: ${deskHits}/${TEST_TITLES.length} (min 7)`);
+  if (tvHits < 7) errors.push(`TV hits too low: ${tvHits}/${TEST_TITLES.length} (min 7)`);
 
   if (errors.length > 0) {
     console.error("\nFAILURES:");

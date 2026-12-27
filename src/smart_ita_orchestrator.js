@@ -365,6 +365,19 @@ function createSmartItaGetStreams(providers, config) {
       } else {
         return null;
       }
+    } else if (providerId === "guardoserie") {
+      if (res === 1080) {
+        tier = 42;
+        resolvedLabel = "1080p";
+      } else if (res === 720) {
+        tier = 52;
+        resolvedLabel = "720p";
+      } else if (res === 0) {
+        tier = 58;
+        resolvedLabel = "HD";
+      } else {
+        return null;
+      }
     } else if (providerId === "eurostreaming") {
       if (res === 1080) {
         tier = 45;
