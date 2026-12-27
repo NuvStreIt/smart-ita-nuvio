@@ -62,6 +62,16 @@ const PROVIDERS = [
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/plugin_cb01.js",
   },
   {
+    id: "eurostreaming",
+    label: "Eurostreaming",
+    wave: 2,
+    mediaTypes: ["tv", "series"],
+    timeoutMs: 8000,
+    maxTimerMs: 8000,
+    localRel: "prisynx/providers/plugin_es_nuvio.js",
+    remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/plugin_es_nuvio.js",
+  },
+  {
     id: "vixsrc",
     label: "VixSrc",
     wave: 1,
@@ -322,7 +332,7 @@ ${p.code}
 
   const registryBlock = `
 var __smartProviders = [
-${providers.map((p) => `  { id: ${JSON.stringify(p.id)}, label: ${JSON.stringify(p.label)}, wave: ${p.wave}, timeoutMs: ${p.timeoutMs}, getStreams: __smartProv_${p.id} }`).join(",\n")}
+${providers.map((p) => `  { id: ${JSON.stringify(p.id)}, label: ${JSON.stringify(p.label)}, wave: ${p.wave},${p.mediaTypes ? ` mediaTypes: ${JSON.stringify(p.mediaTypes)},` : ""} timeoutMs: ${p.timeoutMs}, getStreams: __smartProv_${p.id} }`).join(",\n")}
 ];
 
 ${orchestratorCode}
@@ -335,8 +345,9 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   wave2DeadlineMs: ${opts.wave2DeadlineMs || 6000},
   graceWindowMs: 1000,
   maxDesktopOffsetMs: 200,
-  maxTvOffsetMs: 15000,
+  maxTvOffsetMs: ${typeof opts.maxTvOffsetMs === "number" ? opts.maxTvOffsetMs : 5000},
   only1080p: ${opts.only1080p ? "true" : "false"},
+  allowSeries720pFallback: ${opts.allowSeries720pFallback ? "true" : "false"},
   preferOriginalAudio: ${opts.preferOriginalAudio ? "true" : "false"},
   showBitrateBadge: ${opts.showBitrateBadge ? "true" : "false"}
 });
@@ -383,8 +394,12 @@ async function main() {
   const providers = await loadProviders(mode);
 
   const gabProviders = providers
-    .filter((p) => p.id === "raiplay" || p.id === "movyita")
-    .map((p) => (p.id === "movyita" ? { ...p, timeoutMs: 12000, maxTimerMs: 12000 } : { ...p, timeoutMs: 6000, maxTimerMs: 6000 }));
+    .filter((p) => p.id === "raiplay" || p.id === "movyita" || p.id === "vixsrc")
+    .map((p) => {
+      if (p.id === "movyita") return { ...p, timeoutMs: 12000, maxTimerMs: 12000 };
+      if (p.id === "vixsrc") return { ...p, wave: 2, mediaTypes: ["tv", "series"], timeoutMs: 6000, maxTimerMs: 6000 };
+      return { ...p, timeoutMs: 6000, maxTimerMs: 6000 };
+    });
 
   const tvProviders = providers.filter((p) => p.id !== "sc");
 
@@ -397,6 +412,8 @@ async function main() {
       allowAudioDelayOffset: false,
       providers: providers,
       wave1DeadlineMs: 10000,
+      wave2DeadlineMs: 8000,
+      maxTvOffsetMs: 5000,
     },
     {
       filename: "smart_ita_tv.js",
@@ -406,6 +423,8 @@ async function main() {
       allowAudioDelayOffset: true,
       providers: tvProviders,
       wave1DeadlineMs: 10000,
+      wave2DeadlineMs: 8000,
+      maxTvOffsetMs: 5000,
     },
     {
       filename: "smart_gab_1080p.js",
@@ -415,7 +434,10 @@ async function main() {
       allowAudioDelayOffset: true,
       providers: gabProviders,
       wave1DeadlineMs: 12000,
+      wave2DeadlineMs: 6000,
+      maxTvOffsetMs: 5000,
       only1080p: true,
+      allowSeries720pFallback: true,
       preferOriginalAudio: true,
       showBitrateBadge: true,
     },

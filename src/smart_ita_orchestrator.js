@@ -10,8 +10,9 @@ function createSmartItaGetStreams(providers, config) {
   var wave2DeadlineMs = typeof cfg.wave2DeadlineMs === "number" ? cfg.wave2DeadlineMs : 6000;
   var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1000;
   var maxDesktopOffsetMs = typeof cfg.maxDesktopOffsetMs === "number" ? cfg.maxDesktopOffsetMs : 200;
-  var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 15000;
+  var maxTvOffsetMs = typeof cfg.maxTvOffsetMs === "number" ? cfg.maxTvOffsetMs : 5000;
   var only1080p = Boolean(cfg.only1080p);
+  var allowSeries720pFallback = Boolean(cfg.allowSeries720pFallback);
   var preferOriginalAudio = Boolean(cfg.preferOriginalAudio);
   var showBitrateBadge = Boolean(cfg.showBitrateBadge);
   var hasSetTimeout = typeof setTimeout === "function";
@@ -228,7 +229,33 @@ function createSmartItaGetStreams(providers, config) {
     return sign + s + " s";
   }
 
-  function evaluateStream(providerId, providerLabel, sourceOrder, stream) {
+  function isSeriesMediaType(mediaType) {
+    var m = String(mediaType || "").toLowerCase();
+    return m === "tv" || m === "series";
+  }
+
+  function filterProvidersForMedia(entries, mediaType) {
+    var m = String(mediaType || "").toLowerCase();
+    var out = [];
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i];
+      if (!e) continue;
+      if (Array.isArray(e.mediaTypes) && e.mediaTypes.length > 0) {
+        var matched = false;
+        for (var j = 0; j < e.mediaTypes.length; j++) {
+          if (String(e.mediaTypes[j]).toLowerCase() === m) {
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) continue;
+      }
+      out.push(e);
+    }
+    return out;
+  }
+
+  function evaluateStream(providerId, providerLabel, sourceOrder, stream, mediaType) {
     if (!stream || typeof stream !== "object") return null;
     if (!isValidStreamUrl(stream.url)) return null;
 
@@ -277,6 +304,16 @@ function createSmartItaGetStreams(providers, config) {
       } else if (providerId === "movyita" && res === 1080) {
         tier = 20;
         resolvedLabel = "1080p";
+      } else if (allowSeries720pFallback && isSeriesMediaType(mediaType) && providerId === "vixsrc") {
+        if (res === 1080) {
+          tier = 26;
+          resolvedLabel = "1080p";
+        } else if (res === 720) {
+          tier = 35;
+          resolvedLabel = "720p";
+        } else {
+          return null;
+        }
       } else {
         return null;
       }
@@ -325,6 +362,19 @@ function createSmartItaGetStreams(providers, config) {
       if (res === 1080) {
         tier = 50;
         resolvedLabel = "1080p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "eurostreaming") {
+      if (res === 1080) {
+        tier = 45;
+        resolvedLabel = "1080p";
+      } else if (res === 720) {
+        tier = 55;
+        resolvedLabel = "720p";
+      } else if (res === 0) {
+        tier = 58;
+        resolvedLabel = "HD";
       } else {
         return null;
       }
@@ -521,7 +571,7 @@ function createSmartItaGetStreams(providers, config) {
           if (!settled) {
             var list = normalizeResultArray(rawStreams);
             for (var i = 0; i < list.length; i++) {
-              var evaluated = evaluateStream(entry.id, entry.label, sourceSeq++, list[i]);
+              var evaluated = evaluateStream(entry.id, entry.label, sourceSeq++, list[i], mediaType);
               if (evaluated) {
                 candidates.push(evaluated);
                 if (evaluated.tier < bestTier) {
@@ -569,12 +619,14 @@ function createSmartItaGetStreams(providers, config) {
     if (providerList.length === 0) {
       return Promise.resolve([]);
     }
-    return runWave(wave1Providers, wave1DeadlineMs, true, tmdbId, mediaType, season, episode).then(function (res1) {
+    var activeWave1 = filterProvidersForMedia(wave1Providers, mediaType);
+    var activeWave2 = filterProvidersForMedia(wave2Providers, mediaType);
+    return runWave(activeWave1, wave1DeadlineMs, true, tmdbId, mediaType, season, episode).then(function (res1) {
       var ranked1 = rankAndDedupe(res1);
-      if (ranked1.length > 0 || wave2Providers.length === 0) {
+      if (ranked1.length > 0 || activeWave2.length === 0) {
         return ranked1;
       }
-      return runWave(wave2Providers, wave2DeadlineMs, false, tmdbId, mediaType, season, episode).then(function (res2) {
+      return runWave(activeWave2, wave2DeadlineMs, false, tmdbId, mediaType, season, episode).then(function (res2) {
         return rankAndDedupe(res2);
       });
     });
