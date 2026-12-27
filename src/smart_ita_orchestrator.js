@@ -15,6 +15,7 @@ function createSmartItaGetStreams(providers, config) {
   var allowSeries720pFallback = Boolean(cfg.allowSeries720pFallback);
   var preferOriginalAudio = Boolean(cfg.preferOriginalAudio);
   var showBitrateBadge = Boolean(cfg.showBitrateBadge);
+  var probeRealBitrate = Boolean(cfg.probeRealBitrate);
   var hasSetTimeout = typeof setTimeout === "function";
   var hasClearTimeout = typeof clearTimeout === "function";
 
@@ -367,10 +368,10 @@ function createSmartItaGetStreams(providers, config) {
       }
     } else if (providerId === "guardoserie") {
       if (res === 1080) {
-        tier = 42;
+        tier = 22;
         resolvedLabel = "1080p";
       } else if (res === 720) {
-        tier = 52;
+        tier = 36;
         resolvedLabel = "720p";
       } else if (res === 0) {
         tier = 58;
@@ -625,6 +626,205 @@ function createSmartItaGetStreams(providers, config) {
     });
   }
 
+  function resolveRelativeUrl(baseUrl, rel) {
+    var r = String(rel || "").trim();
+    if (!r) return "";
+    if (/^https?:\/\//i.test(r)) return r;
+    if (r.indexOf("//") === 0) {
+      var proto = String(baseUrl || "").match(/^(https?:)/i);
+      return (proto ? proto[1] : "https:") + r;
+    }
+    var originMatch = String(baseUrl || "").match(/^(https?:\/\/[^\/]+)/i);
+    if (!originMatch) return r;
+    if (r.charAt(0) === "/") return originMatch[1] + r;
+    var baseNoQuery = String(baseUrl || "").split("?")[0].split("#")[0];
+    var slash = baseNoQuery.lastIndexOf("/");
+    var dir = slash > 7 ? baseNoQuery.slice(0, slash + 1) : (originMatch[1] + "/");
+    return dir + r;
+  }
+
+  function getHeaderValue(res, name) {
+    try {
+      if (res && res.headers) {
+        if (typeof res.headers.get === "function") {
+          return res.headers.get(name) || res.headers.get(name.toLowerCase()) || "";
+        }
+        return res.headers[name] || res.headers[name.toLowerCase()] || "";
+      }
+    } catch (_e) {}
+    return "";
+  }
+
+  function parseMediaSegments(m3u8Text, baseUrl) {
+    var lines = String(m3u8Text || "").split(/\r?\n/);
+    var segs = [];
+    for (var i = 0; i < lines.length - 1; i++) {
+      var ln = lines[i].trim();
+      if (ln.indexOf("#EXTINF:") === 0) {
+        var dur = parseFloat(ln.slice(8));
+        var j = i + 1;
+        while (j < lines.length && !lines[j].trim()) j++;
+        if (j < lines.length) {
+          var segLine = lines[j].trim();
+          if (segLine && segLine.charAt(0) !== "#" && isFinite(dur) && dur > 0) {
+            segs.push({ dur: dur, url: resolveRelativeUrl(baseUrl, segLine) });
+          }
+        }
+      }
+    }
+    return segs;
+  }
+
+  function pickRepresentativeSegments(segs) {
+    if (!segs || segs.length === 0) return [];
+    var indices = hasSetTimeout
+      ? [Math.floor(segs.length * 0.2), Math.floor(segs.length * 0.5), Math.floor(segs.length * 0.8)]
+      : [Math.floor(segs.length * 0.5)];
+    var seen = Object.create(null);
+    var out = [];
+    for (var i = 0; i < indices.length; i++) {
+      var idx = indices[i];
+      if (idx < 0) idx = 0;
+      if (idx >= segs.length) idx = segs.length - 1;
+      if (seen[idx]) continue;
+      seen[idx] = true;
+      if (segs[idx] && segs[idx].url) out.push(segs[idx]);
+    }
+    return out;
+  }
+
+  function probeStreamRealBitrateMbps(stream, timeoutMs) {
+    if (!stream || typeof stream.url !== "string" || !/^https?:\/\//i.test(stream.url)) {
+      return Promise.resolve("");
+    }
+    if (typeof fetch !== "function") {
+      return Promise.resolve("");
+    }
+    var hdrs = (stream.headers && typeof stream.headers === "object") ? stream.headers : {};
+    var budget = typeof timeoutMs === "number" ? timeoutMs : 1800;
+
+    function doProbe() {
+      return fetch(stream.url, { headers: hdrs }).then(function (res) {
+        if (!res || !res.ok) return "";
+        return res.text().then(function (txt) {
+          var lines = String(txt || "").split(/\r?\n/);
+          var variantUrl = "";
+          for (var i = 0; i < lines.length - 1; i++) {
+            if (lines[i].trim().indexOf("#EXT-X-STREAM-INF:") === 0) {
+              var k = i + 1;
+              while (k < lines.length && !lines[k].trim()) k++;
+              if (k < lines.length && lines[k].trim().charAt(0) !== "#") {
+                variantUrl = resolveRelativeUrl(stream.url, lines[k].trim());
+                break;
+              }
+            }
+          }
+          var mediaPromise = variantUrl
+            ? fetch(variantUrl, { headers: hdrs }).then(function (vr) {
+                return (vr && vr.ok) ? vr.text().then(function (vt) { return { url: variantUrl, text: vt }; }) : null;
+              })
+            : Promise.resolve({ url: stream.url, text: txt });
+
+          return mediaPromise.then(function (media) {
+            if (!media || !media.text) return "";
+            var segs = pickRepresentativeSegments(parseMediaSegments(media.text, media.url));
+            if (segs.length === 0) return "";
+            var headJobs = [];
+            for (var s = 0; s < segs.length; s++) {
+              (function (seg) {
+                headJobs.push(
+                  fetch(seg.url, { method: "HEAD", headers: hdrs }).then(function (hr) {
+                    if (!hr || !hr.ok) return null;
+                    var cl = Number(getHeaderValue(hr, "content-length"));
+                    if (!isFinite(cl) || cl <= 0) return null;
+                    return { bytes: cl, dur: seg.dur };
+                  }, function () { return null; })
+                );
+              })(segs[s]);
+            }
+            return Promise.all(headJobs).then(function (samples) {
+              var totalBytes = 0;
+              var totalDur = 0;
+              for (var m = 0; m < samples.length; m++) {
+                if (samples[m]) {
+                  totalBytes += samples[m].bytes;
+                  totalDur += samples[m].dur;
+                }
+              }
+              if (totalBytes <= 0 || totalDur <= 0) return "";
+              return ((totalBytes * 8) / (totalDur * 1000000)).toFixed(2);
+            });
+          });
+        });
+      }).then(function (v) { return v || ""; }, function () { return ""; });
+    }
+
+    if (!hasSetTimeout) {
+      return doProbe();
+    }
+    return new Promise(function (resolve) {
+      var done = false;
+      var t = setTimeout(function () {
+        if (!done) { done = true; resolve(""); }
+      }, budget);
+      doProbe().then(function (val) {
+        if (!done) {
+          done = true;
+          if (hasClearTimeout) {
+            try { clearTimeout(t); } catch (_e) {}
+          }
+          resolve(val || "");
+        }
+      }, function () {
+        if (!done) {
+          done = true;
+          if (hasClearTimeout) {
+            try { clearTimeout(t); } catch (_e) {}
+          }
+          resolve("");
+        }
+      });
+    });
+  }
+
+  function applyBitrateBadgeUpdate(stream, realMbps) {
+    if (!stream || typeof stream.title !== "string") return;
+    var nl = stream.title.indexOf("\n");
+    var first = nl >= 0 ? stream.title.slice(0, nl) : stream.title;
+    var rest = nl >= 0 ? stream.title.slice(nl) : "";
+    if (realMbps) {
+      if (/\uD83D\uDCCA\s*~?\d+(?:[.,]\d+)?\s*Mbps/i.test(first)) {
+        first = first.replace(/\uD83D\uDCCA\s*~?\d+(?:[.,]\d+)?\s*Mbps/i, "\uD83D\uDCCA " + realMbps + " Mbps");
+      } else if (/\b(1080p|720p)\b/i.test(first)) {
+        first = first.replace(/\b(1080p|720p)\b/i, "$1 \u00b7 \uD83D\uDCCA " + realMbps + " Mbps");
+      } else {
+        first = first + " \u00b7 \uD83D\uDCCA " + realMbps + " Mbps";
+      }
+    } else if (/\uD83D\uDCCA\s*\d+(?:[.,]\d+)?\s*Mbps/i.test(first)) {
+      first = first.replace(/\uD83D\uDCCA\s*(\d+(?:[.,]\d+)?\s*Mbps)/i, "\uD83D\uDCCA ~$1");
+    }
+    stream.title = first + rest;
+  }
+
+  function enrichRankedStreamsWithRealBitrate(streams) {
+    if (!probeRealBitrate || !streams || streams.length === 0) {
+      return Promise.resolve(streams);
+    }
+    var jobs = [];
+    for (var i = 0; i < streams.length; i++) {
+      (function (st) {
+        jobs.push(
+          probeStreamRealBitrateMbps(st, 1800).then(function (realMbps) {
+            applyBitrateBadgeUpdate(st, realMbps);
+          }, function () {
+            applyBitrateBadgeUpdate(st, "");
+          })
+        );
+      })(streams[i]);
+    }
+    return Promise.all(jobs).then(function () { return streams; });
+  }
+
   return function smartGetStreams(tmdbId, mediaType, season, episode) {
     if (!allowOffset && !hasSetTimeout) {
       return Promise.resolve([]);
@@ -637,10 +837,10 @@ function createSmartItaGetStreams(providers, config) {
     return runWave(activeWave1, wave1DeadlineMs, true, tmdbId, mediaType, season, episode).then(function (res1) {
       var ranked1 = rankAndDedupe(res1);
       if (ranked1.length > 0 || activeWave2.length === 0) {
-        return ranked1;
+        return enrichRankedStreamsWithRealBitrate(ranked1);
       }
       return runWave(activeWave2, wave2DeadlineMs, false, tmdbId, mediaType, season, episode).then(function (res2) {
-        return rankAndDedupe(res2);
+        return enrichRankedStreamsWithRealBitrate(rankAndDedupe(res2));
       });
     });
   };

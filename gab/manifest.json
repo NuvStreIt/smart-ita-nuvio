@@ -1,14 +1,14 @@
 {
   "name": "SmartGab",
-  "version": "1.2.12",
-  "description": "Orchestratore HTTP 1080p puro per lingua originale (RaiPlay + MovyITA 1080p, URL https:// diretto compatibile Auto-Sync sottotitoli Silero VAD, bitrate visibile, zero 720p sui film; fallback VixSrc solo per serie TV su miss).",
+  "version": "1.2.13",
+  "description": "Orchestratore HTTP 1080p puro per lingua originale (RaiPlay + MovyITA 1080p, URL https:// diretto compatibile Auto-Sync Silero VAD, bitrate reale misurato via HEAD su segmenti HLS, fallback VixSrc solo serie TV).",
   "author": "SmartITA Community",
   "scrapers": [
     {
       "id": "smartgab-1080p",
       "name": "🎞️ SmartGab 1080p",
-      "description": "Solo 1080p sui film (RaiPlay + MovyITA, timeout 12 s): estrae URL https:// diretto per audio originale + Auto-Sync sottotitoli Silero VAD, bitrate visibile; fallback VixSrc Wave 2 solo su serie TV quando manca 1080p.",
-      "version": "1.2.12",
+      "description": "Solo 1080p sui film (RaiPlay + MovyITA, timeout 12 s): estrae URL https:// diretto per audio originale + Silero VAD, bitrate reale misurato via HEAD (fallback ~stima); VixSrc Wave 2 solo su serie TV quando manca 1080p.",
+      "version": "1.2.13",
       "author": "SmartITA Community",
       "resources": [
         "stream"

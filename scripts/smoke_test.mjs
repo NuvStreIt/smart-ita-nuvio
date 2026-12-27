@@ -179,6 +179,8 @@ function checkStaticBundles() {
   if (!tvCode.includes("maxTvOffsetMs: 5000")) errs.push("[Static] smart_ita_tv.js must set maxTvOffsetMs: 5000");
   if (!deskCode.includes("PROVIDER: guardoserie (")) errs.push("[Static] smart_ita_desktop.js must include Guardoserie");
   if (!gabCode.includes("allowSeries720pFallback: true")) errs.push("[Static] smart_gab_1080p.js must set allowSeries720pFallback: true");
+  if (!gabCode.includes("probeRealBitrate: true")) errs.push("[Static] smart_gab_1080p.js must set probeRealBitrate: true");
+  if (!tvCode.includes("probeRealBitrate: false")) errs.push("[Static] smart_ita_tv.js must keep probeRealBitrate: false");
   if (gabCode.includes("PROVIDER: guardoserie (")) errs.push("[Static] smart_gab_1080p.js must NOT include Guardoserie");
   return errs;
 }

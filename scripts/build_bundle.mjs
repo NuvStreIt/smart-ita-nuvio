@@ -64,10 +64,10 @@ const PROVIDERS = [
   {
     id: "guardoserie",
     label: "Guardoserie",
-    wave: 2,
+    wave: 1,
     mediaTypes: ["tv", "series"],
-    timeoutMs: 6000,
-    maxTimerMs: 6000,
+    timeoutMs: 5000,
+    maxTimerMs: 5000,
     localRel: "prisynx/providers/guardoserie.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/guardoserie.js",
   },
@@ -349,7 +349,8 @@ var __smartExportGetStreams = createSmartItaGetStreams(__smartProviders, {
   only1080p: ${opts.only1080p ? "true" : "false"},
   allowSeries720pFallback: ${opts.allowSeries720pFallback ? "true" : "false"},
   preferOriginalAudio: ${opts.preferOriginalAudio ? "true" : "false"},
-  showBitrateBadge: ${opts.showBitrateBadge ? "true" : "false"}
+  showBitrateBadge: ${opts.showBitrateBadge ? "true" : "false"},
+  probeRealBitrate: ${opts.probeRealBitrate ? "true" : "false"}
 });
 
 if (typeof module !== "undefined" && module.exports) {
@@ -440,6 +441,7 @@ async function main() {
       allowSeries720pFallback: true,
       preferOriginalAudio: true,
       showBitrateBadge: true,
+      probeRealBitrate: true,
     },
   ];
 
