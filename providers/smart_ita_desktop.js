@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA Desktop
- * Built: 2026-12-27T16:09:38.228Z
+ * Built: 2026-12-28T00:44:01.378Z
  * Profile: smartita-desktop | ALLOW_AUDIO_DELAY_OFFSET=false
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -2203,7 +2203,11 @@ var TMDB_API_KEY = '68e094699525b18a70bab2f86b1fa706';
 var UC_MASK = 'q7Lx2Vd';
 var UC_URLS = [
   '075228564124011a45230f1c6455405022115f3b0d034361491f2505185b2d565d3f12045961195a351001562f0847794b4b443c0c463e',
-  '075228564124011a45230f1c62560956211b1c390d07422255533e0705472d1b42234b5e0d3f0846220c'
+  '075228564124011a45230f1c62560956211b1c390d07422255533e0705472d1b42234b5e0d3f0846220c',
+  '075228564124011a45230f1c670b1f5e2014573a0a14472356573350471a220f53324915523e1d5a220d06186342412610055f',
+  '075228564124011a45230f1c640b1f5e2014573a0a144723565d3f120459611946260519543c0d1d795e0247380c5a',
+  '075228564124011a45230f1c6353461a7448006752414224105c37011d19231144230a5c56241b462605124739571d6c1701433810',
+  '075228564124011a45230f1c390a185b201d5e3801015862175b20111f1a2d1051221410543c0d1d795e0247380c5a'
 ];
 var UC_KEY = '0959350b5b2414';
 var UA_POOL = [
@@ -2898,7 +2902,7 @@ var _cachedMaxstreamPrefix = null;
 var _cachedPrefixTime = 0;
 
 // Prefix order: last live one seen, shared service, then known prefixes (newest first).
-var MAXSTREAM_PREFIXES = ['emieb14r', 'emi7m2j4', 'emiyiuc5', 'emiatgfr', 'emisghyy'];
+var MAXSTREAM_PREFIXES = ['emivpp3n', 'emieb14r', 'emi7m2j4', 'emiyiuc5', 'emiatgfr', 'emisghyy'];
 
 function _rememberPrefix(p) {
   if (p && /^[A-Za-z0-9]{4,16}$/.test(p) && p !== 'uprots' && p !== 'uprot') {
@@ -3529,7 +3533,7 @@ var __smartProv_guardoserie = __smartLoadProvider(function(module, exports, requ
 // Non supportati: mload.cam (solo MP4 cifrato a blocchi), guardabestvid (PoW troppo pesante in QuickJS), vixsrc (gia' coperto da altri provider).
 
 var DOMAINS_URL = 'https://raw.githubusercontent.com/qwertyuiop8899/streamvix/main/config/domains.json';
-var DEFAULT_DOMAIN = 'guardoseries.cfd';
+var DEFAULT_DOMAIN = 'guardoseries.autos';
 var TMDB_KEY_FALLBACK = '68e094699525b18a70bab2f86b1fa706';
 var UA = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 var LOADM_KEY = 'kiemtienmua911ca';
@@ -3869,14 +3873,32 @@ function extractLoadm(playerUrl, domain) {
     var parts = playerUrl.split('#');
     if (parts.length < 2 || !parts[1]) return null;
     var base = parts[0].replace(/\/?$/, '/');
-    var api = base + 'api/v1/video?id=' + encodeURIComponent(parts[1].trim()) + '&w=2560&h=1440&r=' + encodeURIComponent(domain);
+    var id = parts[1].trim();
+    var playerHost = (base.match(/^https?:\/\/([^/]+)/i) || [])[1] || 'loadm.cam';
+    var headers = { 'User-Agent': UA, 'Referer': base };
+
+    // Nuova API Loadm (/api/public/resolve?file1=...&host=...)
+    var res = yield req(base + 'api/public/resolve?file1=' + encodeURIComponent(id) + '&host=' + encodeURIComponent(playerHost), {
+      headers: { 'User-Agent': UA, 'Referer': base, 'X-Forwarded-Host': playerHost }
+    });
+    if (res.ok) {
+      try {
+        var rj = JSON.parse(res.text);
+        if (rj && typeof rj.url === 'string' && /^https?:\/\//.test(rj.url)) {
+          var rchk = yield checkMaster(rj.url, headers);
+          if (rchk) return { url: rj.url, headers: headers, quality: rchk.quality, variant: rchk.variant, hls: true, player: 'Loadm' };
+        }
+      } catch (e) { }
+    }
+
+    // Legacy AES-128-CBC fallback
+    var api = base + 'api/v1/video?id=' + encodeURIComponent(id) + '&w=2560&h=1440&r=' + encodeURIComponent(domain);
     var r = yield req(api, { headers: { 'User-Agent': UA, 'Referer': base, 'X-Requested-With': 'XMLHttpRequest' } });
     if (!r.ok) { log('loadm API HTTP ' + r.status + ' (video rimosso?)'); return null; }
     var txt = aesCbcDecryptHex(r.text.trim(), LOADM_KEY, LOADM_IV);
     if (!txt) return null;
     var data;
     try { data = JSON.parse(txt.slice(0, txt.lastIndexOf('}') + 1)); } catch (e) { return null; }
-    var headers = { 'User-Agent': UA, 'Referer': base };
     var candidates = [data.source, data.cfNative].filter(function (u) { return typeof u === 'string' && /^https?:\/\//.test(u); });
     for (var i = 0; i < candidates.length; i++) {
       var chk = yield checkMaster(candidates[i], headers);
