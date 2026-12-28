@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartITA Desktop
- * Built: 2026-12-28T00:44:01.378Z
+ * Built: 2026-12-28T12:47:48.458Z
  * Profile: smartita-desktop | ALLOW_AUDIO_DELAY_OFFSET=false
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
