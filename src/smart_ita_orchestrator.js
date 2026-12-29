@@ -354,21 +354,27 @@ function createSmartItaGetStreams(providers, config) {
       }
     } else if (providerId === "cb01") {
       if (res === 1080) {
-        tier = 40;
+        tier = 20;
         resolvedLabel = "1080p";
+      } else if (res === 720) {
+        tier = 28;
+        resolvedLabel = "720p";
       } else {
         return null;
       }
     } else if (providerId === "pacc") {
       if (res === 1080) {
-        tier = 50;
+        tier = 15;
         resolvedLabel = "1080p";
+      } else if (res === 720) {
+        tier = 32;
+        resolvedLabel = "720p";
       } else {
         return null;
       }
     } else if (providerId === "guardoserie") {
       if (res === 1080) {
-        tier = 22;
+        tier = 20;
         resolvedLabel = "1080p";
       } else if (res === 720) {
         tier = 36;

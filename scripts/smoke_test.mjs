@@ -21,10 +21,10 @@ const GAB_BUNDLE = path.join(PLUGIN_ROOT, "gab", "providers", "smart_gab_1080p.j
 const TEST_TITLES = [
   { name: "Sinners (2025)", id: "tt31193180", type: "movie", season: undefined, episode: undefined, expectEarlyExit: true },
   { name: "Mare Fuori S01E01", id: "tt6864602", type: "series", season: 1, episode: 1, expectRaiPlay: true },
-  { name: "Dune - Parte uno (2021)", id: "tt1160419", type: "movie", season: undefined, episode: undefined, checkOffsetDiff: true },
+  { name: "Dune - Parte uno (2021)", id: "tt1160419", type: "movie", season: undefined, episode: undefined },
   { name: "Il padrino (1972)", id: "tt0068646", type: "movie", season: undefined, episode: undefined },
   { name: "Perfetti sconosciuti (2016)", id: "tt4901306", type: "movie", season: undefined, episode: undefined },
-  { name: "Interstellar (2014)", id: "tt0816692", type: "movie", season: undefined, episode: undefined, checkOffsetDiff: true },
+  { name: "Interstellar (2014)", id: "tt0816692", type: "movie", season: undefined, episode: undefined },
   { name: "The Matrix (603 probe guard)", id: "603", type: "movie", season: undefined, episode: undefined, guardMatrixProbe: true },
   { name: "Stranger Things S01E01", id: "tt4574334", type: "series", season: 1, episode: 1 },
 ];
@@ -130,25 +130,8 @@ function checkStreamSafety(profile, titleName, streams) {
         errs.push(`[${profile}] ${titleName}: malformed inline HLS data:// URL in '${s.name}'`);
       }
     }
-    if (profile === "Desktop" && /movyita/i.test(s.name || "")) {
-      const hintMs = s.behaviorHints && typeof s.behaviorHints.audioDelayMs === "number"
-        ? Math.abs(s.behaviorHints.audioDelayMs)
-        : null;
-      const textMs = parseOffsetMsFromText(s.title || "");
-      const effectiveMs = hintMs !== null ? hintMs : textMs;
-      if (effectiveMs !== null && effectiveMs >= 200) {
-        errs.push(`[Desktop] ${titleName}: MovyITA offset ${effectiveMs}ms >= 200ms allowed unexpectedly!`);
-      }
-    }
-    if (profile === "TV" && /movyita/i.test(s.name || "")) {
-      const hintMs = s.behaviorHints && typeof s.behaviorHints.audioDelayMs === "number"
-        ? Math.abs(s.behaviorHints.audioDelayMs)
-        : null;
-      const textMs = parseOffsetMsFromText(s.title || "");
-      const effectiveMs = hintMs !== null ? hintMs : textMs;
-      if (effectiveMs !== null && effectiveMs > 5000) {
-        errs.push(`[TV] ${titleName}: MovyITA offset ${effectiveMs}ms > 5000ms cap allowed unexpectedly!`);
-      }
+    if ((profile === "Desktop" || profile === "TV" || profile === "NuvioTV-NoTimers") && /movyita/i.test(String(s.name || ""))) {
+      errs.push(`[${profile}] ${titleName}: MovyITA must NOT appear in SmartITA v1.3.0 zero-desync ('${s.name}')`);
     }
   }
   return errs;
@@ -174,13 +157,20 @@ function checkStaticBundles() {
   const deskCode = fs.readFileSync(DESKTOP_BUNDLE, "utf8");
   const gabCode = fs.readFileSync(GAB_BUNDLE, "utf8");
 
+  if (deskCode.includes("PROVIDER: movyita (")) errs.push("[Static] smart_ita_desktop.js must NOT include MovyITA");
+  if (tvCode.includes("PROVIDER: movyita (")) errs.push("[Static] smart_ita_tv.js must NOT include MovyITA");
   if (tvCode.includes("PROVIDER: sc (")) errs.push("[Static] smart_ita_tv.js must NOT include StreamingCommunity (sc)");
-  if (!tvCode.includes("PROVIDER: guardoserie (")) errs.push("[Static] smart_ita_tv.js must include Guardoserie");
-  if (!tvCode.includes("maxTvOffsetMs: 5000")) errs.push("[Static] smart_ita_tv.js must set maxTvOffsetMs: 5000");
-  if (!deskCode.includes("PROVIDER: guardoserie (")) errs.push("[Static] smart_ita_desktop.js must include Guardoserie");
+  for (const [label, code] of [["desktop", deskCode], ["tv", tvCode]]) {
+    for (const req of ["raiplay", "pacc", "cb01", "guardoserie", "vixsrc"]) {
+      if (!code.includes(`PROVIDER: ${req} (`)) {
+        errs.push(`[Static] smart_ita_${label}.js must include ${req}`);
+      }
+    }
+  }
+  if (!tvCode.includes("probeRealBitrate: false")) errs.push("[Static] smart_ita_tv.js must keep probeRealBitrate: false");
+  if (!gabCode.includes("PROVIDER: movyita (")) errs.push("[Static] smart_gab_1080p.js must include MovyITA");
   if (!gabCode.includes("allowSeries720pFallback: true")) errs.push("[Static] smart_gab_1080p.js must set allowSeries720pFallback: true");
   if (!gabCode.includes("probeRealBitrate: true")) errs.push("[Static] smart_gab_1080p.js must set probeRealBitrate: true");
-  if (!tvCode.includes("probeRealBitrate: false")) errs.push("[Static] smart_ita_tv.js must keep probeRealBitrate: false");
   if (gabCode.includes("PROVIDER: guardoserie (")) errs.push("[Static] smart_gab_1080p.js must NOT include Guardoserie");
   return errs;
 }
@@ -198,9 +188,8 @@ async function main() {
 
   let deskHits = 0;
   let tvHits = 0;
-  let offsetCheckObserved = false;
 
-  console.log("=== SmartITA Smoke Test (QuickJS-like Sandbox, sequential anti-429) ===");
+  console.log("=== SmartITA Smoke Test v1.3.0 (QuickJS-like Sandbox, sequential anti-429) ===");
   console.log("Title                        | Desktop Winner (ms)                       | TV Winner (ms)");
   console.log("-".repeat(115));
 
@@ -230,22 +219,11 @@ async function main() {
       if (tvTop && /raiplay/i.test(tvTop.name)) errors.push(`[TV] ${t.name}: RaiPlay 603 probe leaked!`);
     }
 
-    if (t.checkOffsetDiff && tvTop && /movyita/i.test(tvTop.name)) {
-      const tvMs = tvTop.behaviorHints && typeof tvTop.behaviorHints.audioDelayMs === "number"
-        ? Math.abs(tvTop.behaviorHints.audioDelayMs)
-        : parseOffsetMsFromText(tvTop.title || "");
-      if (tvMs !== null && tvMs >= 200) {
-        offsetCheckObserved = true;
-        if (dTop && /movyita/i.test(dTop.name)) {
-          errors.push(`[Diff] ${t.name}: TV got MovyITA ${tvMs}ms, Desktop must NOT pick MovyITA!`);
-        }
-      }
-    }
     await sleep(800);
   }
 
   console.log("-".repeat(115));
-  console.log(`Hits: Desktop ${deskHits}/${TEST_TITLES.length} | TV ${tvHits}/${TEST_TITLES.length} | Offset diff observed: ${offsetCheckObserved}`);
+  console.log(`Hits: Desktop ${deskHits}/${TEST_TITLES.length} | TV ${tvHits}/${TEST_TITLES.length}`);
 
   // SmartGab 1080p checks: movie = pure 1080p + direct https://; tv = fallback VixSrc works on MasterChef S16E01
   console.log("\n=== SmartGab 1080p Checks ===");
@@ -296,7 +274,7 @@ async function main() {
     if (r.error) errors.push(`[NuvioTV-NoTimers] ${t.name}: error ${r.error}`);
     if (r.count > 0) noTimerHits++;
     else errors.push(`[NuvioTV-NoTimers] ${t.name}: returned 0 streams`);
-    errors.push(...checkStreamSafety("TV", t.name, r.streams));
+    errors.push(...checkStreamSafety("NuvioTV-NoTimers", t.name, r.streams));
     const top = r.streams[0];
     console.log(`${t.name.padEnd(28)} | ${top ? `${top.name.replace("SmartITA TV · ", "")} [${r.count}] (${r.ms}ms)` : `MISS (${r.ms}ms)`}`);
     await sleep(600);

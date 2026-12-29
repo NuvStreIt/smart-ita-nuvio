@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartGab 1080p
- * Built: 2026-12-28T12:47:48.473Z
+ * Built: 2026-12-29T00:09:41.932Z
  * Profile: smartgab-1080p | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -2607,21 +2607,27 @@ function createSmartItaGetStreams(providers, config) {
       }
     } else if (providerId === "cb01") {
       if (res === 1080) {
-        tier = 40;
+        tier = 20;
         resolvedLabel = "1080p";
+      } else if (res === 720) {
+        tier = 28;
+        resolvedLabel = "720p";
       } else {
         return null;
       }
     } else if (providerId === "pacc") {
       if (res === 1080) {
-        tier = 50;
+        tier = 15;
         resolvedLabel = "1080p";
+      } else if (res === 720) {
+        tier = 32;
+        resolvedLabel = "720p";
       } else {
         return null;
       }
     } else if (providerId === "guardoserie") {
       if (res === 1080) {
-        tier = 22;
+        tier = 20;
         resolvedLabel = "1080p";
       } else if (res === 720) {
         tier = 36;

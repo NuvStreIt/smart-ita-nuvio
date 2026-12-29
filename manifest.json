@@ -1,14 +1,14 @@
 {
   "name": "SmartITA",
-  "version": "1.2.13",
-  "description": "Orchestratore HTTP italiano 1-click per Nuvio (2-Wave Zero-Orphan + budget 10 s MovyITA 1080p + maxTvOffsetMs 5 s + Guardoserie 1080p Wave 1 solo serie + fast-exit NuvioTV Fire OS senza setTimeout + no-op 0 ms Desktop su NuvioTV).",
+  "version": "1.3.0",
+  "description": "Orchestratore HTTP 100% ITA nativo zero-desync per Nuvio (RaiPlay / PaCC / CB01 / Guardoserie 1080p -> CB01 / VixSrc 720p, ZERO MovyITA, ricerca rapida < 7 s, fast-exit NuvioTV Fire OS senza setTimeout + no-op 0 ms Desktop su NuvioTV).",
   "author": "SmartITA Community",
   "scrapers": [
     {
       "id": "smartita-desktop",
       "name": "🎬 SmartITA Desktop",
-      "description": "2-Wave Zero-Orphan + budget 10 s MovyITA 1080p per Windows/macOS/Android/iOS (no-op 0 ms su NuvioTV): RaiPlay/MovyITA 1080p (|offset| < 200 ms) -> Guardoserie 1080p (solo serie) -> SC/VixSrc 720p; CB01/PaCC su miss.",
-      "version": "1.2.13",
+      "description": "100% ITA nativo zero-desync per Windows/macOS/Android/iOS (no-op 0 ms su NuvioTV, ricerca < 7 s): RaiPlay/PaCC/CB01/Guardoserie 1080p -> SC/CB01/PaCC/VixSrc/Guardoserie 720p. ZERO MovyITA.",
+      "version": "1.3.0",
       "disabledPlatforms": [
         "tv",
         "android-tv",
@@ -42,8 +42,8 @@
     {
       "id": "smartita-tv",
       "name": "📺 SmartITA TV",
-      "description": "2-Wave Zero-Orphan + budget 10 s MovyITA 1080p per NuvioTV/Fire Stick: RaiPlay/MovyITA 1080p (|offset| <= 5 s) -> Guardoserie 1080p (solo serie) -> VixSrc 720p (SC rimosso su TV); CB01/PaCC su miss.",
-      "version": "1.2.13",
+      "description": "100% ITA nativo zero-desync per NuvioTV/Fire Stick (ricerca < 7 s, SC rimosso su TV): RaiPlay/PaCC/CB01/Guardoserie 1080p -> CB01/PaCC/VixSrc/Guardoserie 720p. ZERO MovyITA.",
+      "version": "1.3.0",
       "disabledPlatforms": [
         "desktop"
       ],

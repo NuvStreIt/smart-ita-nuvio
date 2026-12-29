@@ -13,23 +13,24 @@ Orchestratori HTTP gratuiti per **Nuvio** (`Desktop`, `TV`, `Mobile`) senza alcu
 
 | Bundle | Scraper ID | Profilo | Dispositivi |
 |---|---|---|---|
-| `providers/smart_ita_desktop.js` | `smartita-desktop` | `MovyITA 1080p` solo se `in sync` o `|offset| < 200 ms`; include `StreamingCommunity`; no-op `0 ms` su `NuvioTV` (assenza `setTimeout`) | Windows, macOS, Android, iOS |
-| `providers/smart_ita_tv.js` | `smartita-tv` | `MovyITA 1080p` con `|offset| <= 5 s` (`behaviorHints.audioDelayMs` preservato, PR `#3781`); fast-exit immediato senza `setTimeout`; `SC` rimosso su TV | NuvioTV / Fire Stick |
+| `providers/smart_ita_desktop.js` | `smartita-desktop` | `100% ITA nativo zero-desync` (`RaiPlay`/`PaCC`/`CB01`/`Guardoserie 1080p` → `SC`/`CB01`/`PaCC`/`VixSrc`/`Guardoserie 720p`); **ZERO `MovyITA`**; no-op `0 ms` su `NuvioTV` (assenza `setTimeout`) | Windows, macOS, Android, iOS |
+| `providers/smart_ita_tv.js` | `smartita-tv` | `100% ITA nativo zero-desync` (`RaiPlay`/`PaCC`/`CB01`/`Guardoserie 1080p` → `CB01`/`PaCC`/`VixSrc`/`Guardoserie 720p`); **ZERO `MovyITA`**, `SC` rimosso su TV; fast-exit immediato senza `setTimeout` | NuvioTV / Fire Stick |
 | `gab/providers/smart_gab_1080p.js` | `smartgab-1080p` | Solo `1080p` sui film (`RaiPlay` + `MovyITA`, URL `https://` diretto per `Silero VAD`, **bitrate reale misurato via `HEAD` su segmenti HLS** con fallback `~stima`); fallback `VixSrc` Wave 2 **solo su serie TV** quando Wave 1 è vuota | Windows, macOS, Android, Fire Stick |
 
-## Architettura 2-Wave (Zero-Orphan)
+## Architettura (`v1.3.0` — Zero-Desync ITA Nativo)
 
 ### `SmartITA` (`Desktop` / `TV`)
-- **Wave 1** (budget `10 s` per `MovyITA`, `5 s` per gli altri):
+- **Wave 1 unica e rapida** (`deadline 7 s`, `timeout 5–6 s` per provider, **zero `MovyITA`**):
   - **Tier 10**: `RaiPlay 1080p` (escluso probe fittizio `tmdbId === '603'`)
-  - **Tier 20**: `MovyITA 1080p` (sync-validato: `< 200 ms` Desktop, `<= 5000 ms` TV)
-  - **Tier 22**: `Guardoserie 1080p` *(**solo `tv`/`series`**, zero impatto sui film)*
-  - **Tier 25 / 30**: `StreamingCommunity 1080p / 720p` *(solo Desktop — rimosso su TV per `HTTP 410`)*
-  - **Tier 26 / 35**: `VixSrc 1080p / 720p` (URL inline normalizzato `data://application/m3u8/;base64,...#.m3u8`)
+  - **Tier 15**: `PaCC 1080p` (multi-audio nativo ITA 5.1, singolo mux HLS)
+  - **Tier 20**: `CB01 1080p` *(solo film, MP4 diretto)* / `Guardoserie 1080p` *(solo `tv`/`series`)*
+  - **Tier 25**: `StreamingCommunity 1080p` *(solo Desktop — rimosso su TV per `HTTP 410`)*
+  - **Tier 26**: `VixSrc 1080p` (URL inline normalizzato `data://application/m3u8/;base64,...#.m3u8`)
+  - **Tier 28**: `CB01 720p` *(solo film, MP4 diretto)*
+  - **Tier 30**: `StreamingCommunity 720p` *(solo Desktop)*
+  - **Tier 32**: `PaCC 720p`
+  - **Tier 35**: `VixSrc 720p`
   - **Tier 36**: `Guardoserie 720p` *(solo `tv`/`series`)*
-- **Wave 2** (solo su miss di Wave 1):
-  - **Tier 40**: `CB01 1080p`
-  - **Tier 50**: `PaCC 1080p`
 
 ### Scarti permanenti
 `4K/2160p`, `DualSync`, `Altadefinizione`, `sun2.warmsquare.top`, e (solo `SmartITA`) `Solo audio originale`, `⛔`, `Audio non in sync` / `versioni diverse` / `velocità`.

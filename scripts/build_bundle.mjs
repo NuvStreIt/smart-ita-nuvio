@@ -38,24 +38,25 @@ const PROVIDERS = [
     id: "movyita",
     label: "MovyITA",
     wave: 1,
-    timeoutMs: 10000,
-    maxTimerMs: 10000,
+    timeoutMs: 12000,
+    maxTimerMs: 12000,
     localRel: "prisynx/providers/movyita.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/movyita.js",
   },
   {
     id: "pacc",
     label: "PaCC",
-    wave: 2,
-    timeoutMs: 6000,
-    maxTimerMs: 6000,
+    wave: 1,
+    timeoutMs: 5000,
+    maxTimerMs: 5000,
     localRel: "prisynx/providers/pa.cc.js",
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/pa.cc.js",
   },
   {
     id: "cb01",
     label: "CB01",
-    wave: 2,
+    wave: 1,
+    mediaTypes: ["movie"],
     timeoutMs: 6000,
     maxTimerMs: 6000,
     localRel: "prisynx/providers/plugin_cb01.js",
@@ -402,7 +403,8 @@ async function main() {
       return { ...p, timeoutMs: 6000, maxTimerMs: 6000 };
     });
 
-  const tvProviders = providers.filter((p) => p.id !== "sc");
+  const desktopProviders = providers.filter((p) => p.id !== "movyita");
+  const tvProviders = providers.filter((p) => p.id !== "movyita" && p.id !== "sc");
 
   const targets = [
     {
@@ -411,8 +413,8 @@ async function main() {
       scraperId: "smartita-desktop",
       profileLabel: "SmartITA Desktop",
       allowAudioDelayOffset: false,
-      providers: providers,
-      wave1DeadlineMs: 10000,
+      providers: desktopProviders,
+      wave1DeadlineMs: 7000,
       wave2DeadlineMs: 6000,
       maxTvOffsetMs: 5000,
     },
@@ -423,7 +425,7 @@ async function main() {
       profileLabel: "SmartITA TV",
       allowAudioDelayOffset: true,
       providers: tvProviders,
-      wave1DeadlineMs: 10000,
+      wave1DeadlineMs: 7000,
       wave2DeadlineMs: 6000,
       maxTvOffsetMs: 5000,
     },
