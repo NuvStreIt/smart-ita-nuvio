@@ -168,6 +168,9 @@ function checkStaticBundles() {
     }
   }
   if (!tvCode.includes("probeRealBitrate: false")) errs.push("[Static] smart_ita_tv.js must keep probeRealBitrate: false");
+  if (!tvCode.includes('id: "guardoserie", label: "Guardoserie", wave: 2')) errs.push("[Static] smart_ita_tv.js must keep Guardoserie in wave 2 (anti-hang Fire OS)");
+  if (!deskCode.includes('id: "guardoserie", label: "Guardoserie", wave: 2')) errs.push("[Static] smart_ita_desktop.js must keep Guardoserie in wave 2");
+  if (!tvCode.includes("__smartMakeGuardedFetch")) errs.push("[Static] smart_ita_tv.js must include host circuit-breaker");
   if (!gabCode.includes("PROVIDER: movyita (")) errs.push("[Static] smart_gab_1080p.js must include MovyITA");
   if (!gabCode.includes("allowSeries720pFallback: true")) errs.push("[Static] smart_gab_1080p.js must set allowSeries720pFallback: true");
   if (!gabCode.includes("probeRealBitrate: true")) errs.push("[Static] smart_gab_1080p.js must set probeRealBitrate: true");
@@ -267,6 +270,9 @@ async function main() {
     { name: "Sinners (2025)", id: "tt31193180", type: "movie" },
     { name: "Dune - Parte uno (2021)", id: "tt1160419", type: "movie" },
     { name: "Avengers: Infinity War", id: "tt4154756", type: "movie" },
+    { name: "Bake Off Italia S14E01", id: "tt5684368", type: "series", season: 14, episode: 1, maxMs: 5000 },
+    { name: "4 Ristoranti S12E01", id: "tt7199904", type: "series", season: 12, episode: 1, maxMs: 5000 },
+    { name: "4 Hotel S09E01", id: "tt17022846", type: "series", season: 9, episode: 1, maxMs: 5000 },
   ];
   let noTimerHits = 0;
   for (const t of NO_TIMER_TITLES) {
@@ -274,6 +280,9 @@ async function main() {
     if (r.error) errors.push(`[NuvioTV-NoTimers] ${t.name}: error ${r.error}`);
     if (r.count > 0) noTimerHits++;
     else errors.push(`[NuvioTV-NoTimers] ${t.name}: returned 0 streams`);
+    if (typeof t.maxMs === "number" && r.ms >= t.maxMs) {
+      errors.push(`[NuvioTV-NoTimers] ${t.name}: took ${r.ms}ms >= ${t.maxMs}ms limit`);
+    }
     errors.push(...checkStreamSafety("NuvioTV-NoTimers", t.name, r.streams));
     const top = r.streams[0];
     console.log(`${t.name.padEnd(28)} | ${top ? `${top.name.replace("SmartITA TV · ", "")} [${r.count}] (${r.ms}ms)` : `MISS (${r.ms}ms)`}`);

@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartGab 1080p
- * Built: 2026-12-30T12:44:07.460Z
+ * Built: 2026-12-30T22:19:02.108Z
  * Profile: smartgab-1080p | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -124,6 +124,41 @@ function __smartMakeCappedSetTimeout(maxMs) {
     return hostSetTimeout.apply(null, [fn, d].concat(extra));
   };
 }
+var __smartDeadHosts = Object.create(null);
+var __SMART_HOST_TTL_MS = 300000;
+var __SMART_SLOW_HOST_MS = 10000;
+function __smartExtractHost(input) {
+  var u = (typeof input === "string") ? input : (input && typeof input.url === "string" ? input.url : "");
+  var m = u.match(/^https?:\/\/([^\/?#]+)/i);
+  return m ? m[1].toLowerCase() : "";
+}
+function __smartMakeGuardedFetch() {
+  var hostFetch = (typeof fetch === "function") ? fetch : null;
+  if (!hostFetch) return undefined;
+  return function(input, init) {
+    var host = __smartExtractHost(input);
+    var now = Date.now();
+    if (host && __smartDeadHosts[host] && now < __smartDeadHosts[host]) {
+      return Promise.reject(new Error("SmartITA circuit-breaker: host down " + host));
+    }
+    var t0 = now;
+    return hostFetch(input, init).then(
+      function(res) {
+        if (host && (Date.now() - t0) >= __SMART_SLOW_HOST_MS) {
+          __smartDeadHosts[host] = Date.now() + __SMART_HOST_TTL_MS;
+        }
+        return res;
+      },
+      function(err) {
+        if (host) {
+          __smartDeadHosts[host] = Date.now() + __SMART_HOST_TTL_MS;
+        }
+        throw err;
+      }
+    );
+  };
+}
+var __smartGuardedFetch = __smartMakeGuardedFetch();
 function __smartLoadProvider(factory, maxTimerMs) {
   var g = (typeof globalThis !== "undefined") ? globalThis : (typeof global !== "undefined" ? global : {});
   var prevGetStreams = g.getStreams;
@@ -133,7 +168,7 @@ function __smartLoadProvider(factory, maxTimerMs) {
     g.getStreams = undefined;
   } catch (_e) {}
   try {
-    factory(mod, mod.exports, __smartSafeRequire, g, __smartStubProcess, cappedSetTimeout);
+    factory(mod, mod.exports, __smartSafeRequire, g, __smartStubProcess, cappedSetTimeout, __smartGuardedFetch);
   } catch (err) {
     if (typeof console !== "undefined" && console && typeof console.warn === "function") {
       console.warn("[SmartITA] provider init error:", err && err.message ? err.message : String(err));
@@ -153,7 +188,7 @@ function __smartLoadProvider(factory, maxTimerMs) {
 }
 
 /* ===== PROVIDER: raiplay (RaiPlay, maxTimerMs=6000) ===== */
-var __smartProv_raiplay = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
+var __smartProv_raiplay = __smartLoadProvider(function(module, exports, require, global, process, setTimeout, fetch) {
 // RaiPlay - provider per NuvioTV / Nuvio Mobile (nessun server esterno).
 // Ricerca programma (msearch RaiPlay) -> JSON programma/stagione -> relinker Mediapolis (output=62)
 // dall'IP del dispositivo. L'URL HLS ha un token Akamai (hdnea) con validita' breve: va chiesto al momento.
@@ -619,7 +654,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
 
 /* ===== PROVIDER: movyita (MovyITA, maxTimerMs=12000) ===== */
-var __smartProv_movyita = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
+var __smartProv_movyita = __smartLoadProvider(function(module, exports, require, global, process, setTimeout, fetch) {
 // MovyITA - Nuvio provider: Movy video (up to 4K) + StreamingCommunity/vixsrc Italian audio in a single HLS stream.
 // Written without async/await (generators via __async) so it runs on both Hermes and QuickJS plugin runtimes.
 
@@ -1549,7 +1584,7 @@ if (typeof globalThis !== "undefined") globalThis.getStreams = getStreams;
 
 
 /* ===== PROVIDER: vixsrc (VixSrc, maxTimerMs=6000) ===== */
-var __smartProv_vixsrc = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
+var __smartProv_vixsrc = __smartLoadProvider(function(module, exports, require, global, process, setTimeout, fetch) {
 // VixSrc - Nuvio provider: Direct streaming from VixSrc in HD/FHD with multi-audio and Italian tracks.
 // Written without async/await (generators via __async) so it runs seamlessly on Hermes and QuickJS plugin runtimes.
 

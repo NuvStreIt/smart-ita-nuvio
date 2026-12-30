@@ -65,7 +65,7 @@ const PROVIDERS = [
   {
     id: "guardoserie",
     label: "Guardoserie",
-    wave: 1,
+    wave: 2,
     mediaTypes: ["tv", "series"],
     timeoutMs: 5000,
     maxTimerMs: 5000,
@@ -265,6 +265,41 @@ function __smartMakeCappedSetTimeout(maxMs) {
     return hostSetTimeout.apply(null, [fn, d].concat(extra));
   };
 }
+var __smartDeadHosts = Object.create(null);
+var __SMART_HOST_TTL_MS = 300000;
+var __SMART_SLOW_HOST_MS = 10000;
+function __smartExtractHost(input) {
+  var u = (typeof input === "string") ? input : (input && typeof input.url === "string" ? input.url : "");
+  var m = u.match(/^https?:\\/\\/([^\\/?#]+)/i);
+  return m ? m[1].toLowerCase() : "";
+}
+function __smartMakeGuardedFetch() {
+  var hostFetch = (typeof fetch === "function") ? fetch : null;
+  if (!hostFetch) return undefined;
+  return function(input, init) {
+    var host = __smartExtractHost(input);
+    var now = Date.now();
+    if (host && __smartDeadHosts[host] && now < __smartDeadHosts[host]) {
+      return Promise.reject(new Error("SmartITA circuit-breaker: host down " + host));
+    }
+    var t0 = now;
+    return hostFetch(input, init).then(
+      function(res) {
+        if (host && (Date.now() - t0) >= __SMART_SLOW_HOST_MS) {
+          __smartDeadHosts[host] = Date.now() + __SMART_HOST_TTL_MS;
+        }
+        return res;
+      },
+      function(err) {
+        if (host) {
+          __smartDeadHosts[host] = Date.now() + __SMART_HOST_TTL_MS;
+        }
+        throw err;
+      }
+    );
+  };
+}
+var __smartGuardedFetch = __smartMakeGuardedFetch();
 function __smartLoadProvider(factory, maxTimerMs) {
   var g = (typeof globalThis !== "undefined") ? globalThis : (typeof global !== "undefined" ? global : {});
   var prevGetStreams = g.getStreams;
@@ -274,7 +309,7 @@ function __smartLoadProvider(factory, maxTimerMs) {
     g.getStreams = undefined;
   } catch (_e) {}
   try {
-    factory(mod, mod.exports, __smartSafeRequire, g, __smartStubProcess, cappedSetTimeout);
+    factory(mod, mod.exports, __smartSafeRequire, g, __smartStubProcess, cappedSetTimeout, __smartGuardedFetch);
   } catch (err) {
     if (typeof console !== "undefined" && console && typeof console.warn === "function") {
       console.warn("[SmartITA] provider init error:", err && err.message ? err.message : String(err));
@@ -325,7 +360,7 @@ if (!__SMART_ALLOW_AUDIO_DELAY_OFFSET && typeof setTimeout !== "function") {
     const safeVar = `__smartProv_${p.id}`;
     return `
 /* ===== PROVIDER: ${p.id} (${p.label}, maxTimerMs=${p.maxTimerMs}) ===== */
-var ${safeVar} = __smartLoadProvider(function(module, exports, require, global, process, setTimeout) {
+var ${safeVar} = __smartLoadProvider(function(module, exports, require, global, process, setTimeout, fetch) {
 ${p.code}
 }, ${p.maxTimerMs});
 `;
