@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartGab 1080p
- * Built: 2026-12-31T00:39:56.735Z
+ * Built: 2026-12-31T01:02:26.435Z
  * Profile: smartgab-1080p | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
@@ -2294,6 +2294,7 @@ function createSmartItaGetStreams(providers, config) {
   var allowOffset = Boolean(cfg.allowAudioDelayOffset);
   var profileLabel = cfg.profileLabel || (allowOffset ? "SmartITA TV" : "SmartITA Desktop");
   var maxResults = typeof cfg.maxResults === "number" ? cfg.maxResults : 5;
+  var maxPerProvider = typeof cfg.maxPerProvider === "number" ? cfg.maxPerProvider : 2;
   var wave1DeadlineMs = typeof cfg.wave1DeadlineMs === "number" ? cfg.wave1DeadlineMs : 4000;
   var wave2DeadlineMs = typeof cfg.wave2DeadlineMs === "number" ? cfg.wave2DeadlineMs : 6000;
   var graceWindowMs = typeof cfg.graceWindowMs === "number" ? cfg.graceWindowMs : 1000;
@@ -2323,7 +2324,6 @@ function createSmartItaGetStreams(providers, config) {
     /\b4k\b/i,
     /\b2160p\b/i,
     /\buhd\b/i,
-    /altadefinizione/i,
     /dualsync/i
   ];
 
@@ -2562,7 +2562,7 @@ function createSmartItaGetStreams(providers, config) {
       }
     }
 
-    if (providerId === "raiplay") {
+    if (providerId === "raiplay" || providerId === "altadef") {
       if (/test\s+nuvio/i.test(text) || text.indexOf("\uD83E\uDDEA") !== -1) {
         return null;
       }
@@ -2636,6 +2636,16 @@ function createSmartItaGetStreams(providers, config) {
         resolvedLabel = "1080p";
       } else if (res === 720) {
         tier = 35;
+        resolvedLabel = "720p";
+      } else {
+        return null;
+      }
+    } else if (providerId === "altadef") {
+      if (res === 1080) {
+        tier = 24;
+        resolvedLabel = "1080p";
+      } else if (res === 720) {
+        tier = 42;
         resolvedLabel = "720p";
       } else {
         return null;
@@ -2767,12 +2777,16 @@ function createSmartItaGetStreams(providers, config) {
     });
 
     var seenUrls = Object.create(null);
+    var perProviderCount = Object.create(null);
     var out = [];
     for (var i = 0; i < sorted.length; i++) {
       var item = sorted[i];
       var urlKey = String(item.stream.url || "").trim();
       if (!urlKey || seenUrls[urlKey]) continue;
+      var provCount = perProviderCount[item.providerId] || 0;
+      if (provCount >= maxPerProvider) continue;
       seenUrls[urlKey] = true;
+      perProviderCount[item.providerId] = provCount + 1;
       var rankNum = out.length + 1;
       item.stream.name = profileLabel + " \u00b7 #" + rankNum + " \u00b7 " + item.resolvedLabel + " \u00b7 " + item.providerLabel;
       out.push(item.stream);
@@ -2800,6 +2814,8 @@ function createSmartItaGetStreams(providers, config) {
       var candidates = [];
       var bestTier = 999;
       var sourceSeq = 0;
+      var providersWithStreams = Object.create(null);
+      var distinctProviderCount = 0;
 
       var allTimers = [];
       var graceTimer = null;
@@ -2845,9 +2861,15 @@ function createSmartItaGetStreams(providers, config) {
           finalize();
           return;
         }
-        if (!hasSetTimeout && enableTier20Grace && bestTier <= 20) {
-          finalize();
-          return;
+        if (!hasSetTimeout && enableTier20Grace) {
+          if (bestTier <= 20) {
+            finalize();
+            return;
+          }
+          if (distinctProviderCount >= 2 && completedCount >= entries.length - 1) {
+            finalize();
+            return;
+          }
         }
         if (enableTier20Grace && bestTier <= 20 && (finishedById.vixsrc || finishedById.sc)) {
           scheduleGraceWindow();
@@ -2882,6 +2904,10 @@ function createSmartItaGetStreams(providers, config) {
               var evaluated = evaluateStream(entry.id, entry.label, sourceSeq++, list[i], mediaType);
               if (evaluated) {
                 candidates.push(evaluated);
+                if (!providersWithStreams[entry.id]) {
+                  providersWithStreams[entry.id] = true;
+                  distinctProviderCount += 1;
+                }
                 if (evaluated.tier < bestTier) {
                   bestTier = evaluated.tier;
                 }

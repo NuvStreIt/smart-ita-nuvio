@@ -82,6 +82,15 @@ const PROVIDERS = [
     remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/vixsrc.js",
   },
   {
+    id: "altadef",
+    label: "Altadefinizione",
+    wave: 1,
+    timeoutMs: 5000,
+    maxTimerMs: 5000,
+    localRel: "prisynx/providers/altadefinizione.js",
+    remoteUrl: "https://raw.githubusercontent.com/qwertyuiop8899/PriSynx/main/providers/altadefinizione.js",
+  },
+  {
     id: "sc",
     label: "StreamingCommunity",
     wave: 1,
@@ -439,7 +448,9 @@ async function main() {
     });
 
   const desktopProviders = providers.filter((p) => p.id !== "movyita");
-  const tvProviders = providers.filter((p) => p.id !== "movyita" && p.id !== "sc");
+  const tvProviders = providers
+    .filter((p) => p.id !== "movyita")
+    .map((p) => (p.id === "sc" ? { ...p, wave: 2 } : p));
 
   const targets = [
     {
