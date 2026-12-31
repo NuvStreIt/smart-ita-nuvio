@@ -1,5 +1,5 @@
 /* SmartITA Bundle — SmartGab 1080p
- * Built: 2026-12-30T22:19:02.108Z
+ * Built: 2026-12-31T00:39:56.735Z
  * Profile: smartgab-1080p | ALLOW_AUDIO_DELAY_OFFSET=true
  * Zero eval() | Zero new Function() | QuickJS/Hermes/JSC/Node compatible
  */
